@@ -1,5 +1,6 @@
 import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
+import { provisionEmployeeFirebaseAuth } from '@/lib/server/employee-firebase';
 import { ALL_VALID_LEAVE_ROLES, ADMIN_ONLY_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
 export const runtime = 'nodejs';
 
@@ -7,10 +8,11 @@ const VALID_ROLES = ALL_VALID_LEAVE_ROLES;
 const ALLOWED_ADMIN_ROLES = [...HR_ROLES, ...MANAGER_ROLES];
 
 export const GET = leaveAdminAuthenticated(async (_req, _ctx, _actor, db) => {
-  const employees = await db.employees.findMany({
+  const rows = await db.employees.findMany({
     orderBy: [{ emp_role: 'asc' }, { full_name: 'asc' }],
     select: {
       id: true,
+      firebase_uid: true,
       email: true,
       full_name: true,
       phone: true,
@@ -22,6 +24,10 @@ export const GET = leaveAdminAuthenticated(async (_req, _ctx, _actor, db) => {
       team_leader: { select: { id: true, full_name: true } },
     },
   });
+  const employees = rows.map(({ firebase_uid, ...rest }) => ({
+    ...rest,
+    has_auth_account: Boolean(firebase_uid && !firebase_uid.startsWith('pending:')),
+  }));
   return { employees };
 }, ALLOWED_ADMIN_ROLES);
 
@@ -49,9 +55,19 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
   });
   if (existing) throw new ApiError(409, 'An employee with this email already exists.');
 
+  let firebaseUid = null;
+  if (password) {
+    firebaseUid = await provisionEmployeeFirebaseAuth({
+      email,
+      fullName,
+      password,
+      active: true,
+    });
+  }
+
   const employee = await db.employees.create({
     data: {
-      firebase_uid: 'pending:' + email,
+      firebase_uid: firebaseUid || 'pending:' + email,
       email,
       full_name: fullName,
       emp_role: empRole,
@@ -70,5 +86,5 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
       status: true,
     },
   });
-  return { success: true, employee };
+  return { success: true, employee: { ...employee, has_auth_account: Boolean(firebaseUid) } };
 }, ALLOWED_ADMIN_ROLES);
