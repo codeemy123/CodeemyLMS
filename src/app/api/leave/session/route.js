@@ -4,7 +4,7 @@ import { firebaseAuth } from '@/lib/server/firebase';
 import { getPrisma } from '@/lib/prisma';
 import { assertOrigin, ApiError, jsonBody, errorResponse } from '@/lib/server/api';
 import { isConfiguredAdminEmail } from '@/lib/server/admin-identity';
-import { leaveSessionCookie } from '@/lib/server/leave-auth';
+import { isVerifiedEmployeeToken, leaveSessionCookie } from '@/lib/server/leave-auth';
 export const runtime = 'nodejs';
 
 function cookieOptions(request, maxAge) {
@@ -34,7 +34,11 @@ export async function POST(request) {
     const db = getPrisma();
     let actor = await db.employees.findUnique({ where: { firebase_uid: token.uid }, select: { id: true, emp_role: true, department: true, status: true } });
     if (!actor && token.email) {
-      if (token.email_verified !== true) {
+      if (!isVerifiedEmployeeToken(token)) {
+        console.warn('[LEAVE/SESSION] Blocked unverified non-Google login:', {
+          provider: token.firebase?.sign_in_provider || 'unknown',
+          emailVerified: Boolean(token.email_verified),
+        });
         throw new ApiError(403, 'Verify your email address before signing in.');
       }
       actor = await db.employees.findFirst({ where: { email: { equals: token.email.trim().toLowerCase(), mode: 'insensitive' } }, select: { id: true, emp_role: true, department: true, status: true } });

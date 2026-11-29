@@ -19,11 +19,13 @@ test('routes every employee role tier to the correct role-based dashboard', () =
   assert.equal(getLeaveRoleDashboard('ADMIN'), '/leave/admin/dashboard');
 });
 
-test('leave session route returns exact messages for unregistered and inactive employees', () => {
+test('leave session route returns exact messages and accepts verified Google Sign-In', () => {
   const src = read('src/app/api/leave/session/route.js');
+  const authHelper = read('src/lib/server/leave-auth.js');
   assert.ok(src.includes('Your email is not registered. Please contact your admin team.'));
   assert.ok(src.includes('Your account is inactive. Please contact your admin team.'));
-  assert.ok(src.includes('token.email_verified !== true'));
+  assert.ok(src.includes('isVerifiedEmployeeToken(token)'));
+  assert.ok(authHelper.includes("token?.firebase?.sign_in_provider === 'google.com'"));
   assert.ok(src.includes('department: actor.department'));
 });
 

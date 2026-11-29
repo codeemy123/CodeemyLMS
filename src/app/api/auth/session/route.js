@@ -2,7 +2,7 @@ import { resolveSessionAccount } from '@/lib/server/session-account';
 import { NextResponse } from 'next/server';
 import { firebaseAuth } from '@/lib/server/firebase';
 import { sessionCookie } from '@/lib/server/auth';
-import { leaveSessionCookie } from '@/lib/server/leave-auth';
+import { isVerifiedEmployeeToken, leaveSessionCookie } from '@/lib/server/leave-auth';
 import { getLeaveRoleDashboard } from '@/lib/leave-roles';
 import { assertOrigin, ApiError, jsonBody, errorResponse } from '@/lib/server/api';
 import { getPrisma } from '@/lib/prisma';
@@ -50,7 +50,7 @@ export async function POST(request) {
         select: { id: true, emp_role: true, status: true },
       });
       if (!emp && token.email) {
-        if (token.email_verified !== true) {
+        if (!isVerifiedEmployeeToken(token)) {
           throw new ApiError(403, 'Verify your email address before signing in.');
         }
         emp = await db.employees.findFirst({

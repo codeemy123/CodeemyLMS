@@ -8,6 +8,10 @@ import { cookies } from 'next/headers';
 
 export const leaveSessionCookie = 'codeemy_leave_session';
 
+export function isVerifiedEmployeeToken(token) {
+  return token?.email_verified === true || token?.firebase?.sign_in_provider === 'google.com';
+}
+
 export async function requireLeaveActor(request) {
   const auth = firebaseAuth();
   let cookieVal;
@@ -35,7 +39,7 @@ export async function requireLeaveActor(request) {
     where: { firebase_uid: decoded.uid },
     select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
   });
-  if (!actor && decoded.email && decoded.email_verified === true) {
+  if (!actor && decoded.email && isVerifiedEmployeeToken(decoded)) {
     actor = await db.employees.findFirst({
       where: { email: { equals: decoded.email.trim().toLowerCase(), mode: 'insensitive' } },
       select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
@@ -149,7 +153,7 @@ export async function requireLeaveWorkspace(allowedRoles) {
     where: { firebase_uid: decoded.uid },
     select: { id: true, firebase_uid: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true, profile_image: true },
   });
-  if (!actor && decoded.email && decoded.email_verified === true) {
+  if (!actor && decoded.email && isVerifiedEmployeeToken(decoded)) {
     actor = await db.employees.findFirst({
       where: { email: { equals: decoded.email.trim().toLowerCase(), mode: 'insensitive' } },
       select: { id: true, firebase_uid: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true, profile_image: true },
