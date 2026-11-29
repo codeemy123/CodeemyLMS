@@ -33,12 +33,12 @@ export async function requireLeaveActor(request) {
   const db = getPrisma();
   let actor = await db.employees.findUnique({
     where: { firebase_uid: decoded.uid },
-    select: { id: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true },
+    select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
   });
   if (!actor && decoded.email && decoded.email_verified === true) {
     actor = await db.employees.findFirst({
       where: { email: { equals: decoded.email.trim().toLowerCase(), mode: 'insensitive' } },
-      select: { id: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true },
+      select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
     });
     if (actor) {
       await db.employees.update({ where: { id: actor.id }, data: { firebase_uid: decoded.uid } }).catch(() => {});
@@ -53,10 +53,10 @@ export async function requireLeaveActor(request) {
         emp_role: 'ADMIN',
         status: 'ACTIVE',
       },
-      select: { id: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true },
+      select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
     }).catch(() => null);
   }
-  if (!actor || actor.status !== 'ACTIVE') throw new ApiError(403, 'Your employee account is not active.');
+  if (!actor || actor.status !== 'ACTIVE') throw new ApiError(403, 'Your account is inactive. Please contact your admin team.');
   return actor;
 }
 
@@ -78,8 +78,11 @@ export async function requireLeaveOrLmsAdmin(request, allowedRoles = MANAGER_ROL
   const db = getPrisma();
   let emp = await db.employees.findFirst({
     where: { email: { equals: lmsActor.email.trim().toLowerCase(), mode: 'insensitive' } },
-    select: { id: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true },
+    select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
   });
+  if (emp && emp.status !== 'ACTIVE') {
+    throw new ApiError(403, 'Your account is inactive. Please contact your admin team.');
+  }
   if (!emp) {
     emp = await db.employees.create({
       data: {
@@ -89,7 +92,7 @@ export async function requireLeaveOrLmsAdmin(request, allowedRoles = MANAGER_ROL
         emp_role: 'ADMIN',
         status: 'ACTIVE',
       },
-      select: { id: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true },
+      select: { id: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true },
     });
   }
   return emp;
@@ -144,12 +147,12 @@ export async function requireLeaveWorkspace(allowedRoles) {
   const db = getPrisma();
   let actor = await db.employees.findUnique({
     where: { firebase_uid: decoded.uid },
-    select: { id: true, firebase_uid: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true, profile_image: true },
+    select: { id: true, firebase_uid: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true, profile_image: true },
   });
   if (!actor && decoded.email && decoded.email_verified === true) {
     actor = await db.employees.findFirst({
       where: { email: { equals: decoded.email.trim().toLowerCase(), mode: 'insensitive' } },
-      select: { id: true, firebase_uid: true, full_name: true, email: true, emp_role: true, status: true, team_leader_id: true, profile_image: true },
+      select: { id: true, firebase_uid: true, full_name: true, email: true, emp_role: true, department: true, status: true, team_leader_id: true, profile_image: true },
     });
     if (actor && actor.firebase_uid !== decoded.uid) {
       await db.employees.update({ where: { id: actor.id }, data: { firebase_uid: decoded.uid } }).catch(() => {});

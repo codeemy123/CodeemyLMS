@@ -62,7 +62,7 @@ export async function POST(request) {
         }
       }
       if (!emp) return null;
-      if (emp.status !== 'ACTIVE') throw new ApiError(403, 'Your employee account is not active.');
+      if (emp.status !== 'ACTIVE') throw new ApiError(403, 'Your account is inactive. Please contact your admin team.');
       let leaveVal;
       try {
         leaveVal = await auth.createSessionCookie(body.idToken, { expiresIn: 5 * 24 * 60 * 60 * 1000 });

@@ -32,12 +32,12 @@ export async function POST(request) {
       throw new ApiError(401, 'Sign in again to create a session.');
 
     const db = getPrisma();
-    let actor = await db.employees.findUnique({ where: { firebase_uid: token.uid }, select: { id: true, emp_role: true, status: true } });
+    let actor = await db.employees.findUnique({ where: { firebase_uid: token.uid }, select: { id: true, emp_role: true, department: true, status: true } });
     if (!actor && token.email) {
       if (token.email_verified !== true) {
         throw new ApiError(403, 'Verify your email address before signing in.');
       }
-      actor = await db.employees.findFirst({ where: { email: { equals: token.email.trim().toLowerCase(), mode: 'insensitive' } }, select: { id: true, emp_role: true, status: true } });
+      actor = await db.employees.findFirst({ where: { email: { equals: token.email.trim().toLowerCase(), mode: 'insensitive' } }, select: { id: true, emp_role: true, department: true, status: true } });
       if (actor) await db.employees.update({ where: { id: actor.id }, data: { firebase_uid: token.uid } }).catch(() => {});
     }
     if (!actor && token.email_verified === true && isConfiguredAdminEmail(token.email)) {
@@ -49,17 +49,17 @@ export async function POST(request) {
           emp_role: 'ADMIN',
           status: 'ACTIVE',
         },
-        select: { id: true, emp_role: true, status: true },
+        select: { id: true, emp_role: true, department: true, status: true },
       }).catch(() => null);
     }
-    if (!actor) throw new ApiError(403, 'No employee account found. Contact your HR.');
-    if (actor.status !== 'ACTIVE') throw new ApiError(403, 'Your account is not active.');
+    if (!actor) throw new ApiError(403, 'Your email is not registered. Please contact your admin team.');
+    if (actor.status !== 'ACTIVE') throw new ApiError(403, 'Your account is inactive. Please contact your admin team.');
 
     let cookieValue;
     try { cookieValue = await auth.createSessionCookie(body.idToken, { expiresIn: 5 * 24 * 60 * 60 * 1000 }); }
     catch { cookieValue = body.idToken; }
 
-    const response = NextResponse.json({ role: actor.emp_role });
+    const response = NextResponse.json({ role: actor.emp_role, department: actor.department });
     response.cookies.set(leaveSessionCookie, cookieValue, cookieOptions(request, 5 * 24 * 60 * 60));
     response.headers.set('Cache-Control', 'no-store');
     return response;

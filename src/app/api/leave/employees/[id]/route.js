@@ -1,6 +1,5 @@
 import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
-import { provisionEmployeeFirebaseAuth } from '@/lib/server/employee-firebase';
 import { ALL_VALID_LEAVE_ROLES, ADMIN_ONLY_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
 export const runtime = 'nodejs';
 
@@ -13,7 +12,7 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
   const { id } = await params;
   const target = await db.employees.findUnique({
     where: { id },
-    select: { id: true, email: true, full_name: true, emp_role: true, status: true, firebase_uid: true },
+    select: { id: true, email: true, full_name: true, emp_role: true, status: true },
   });
   if (!target) throw new ApiError(404, 'Employee not found.');
   if (ADMIN_ONLY_ROLES.includes(target.emp_role) && !ADMIN_ONLY_ROLES.includes(actor.emp_role))
@@ -46,35 +45,11 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
     data.full_name = body.fullName.trim();
   }
 
-  const password = typeof body.password === 'string' ? body.password : '';
-  if (password && password.length < 6) {
-    throw new ApiError(400, 'Password must be at least 6 characters.');
-  }
-
-  const nextStatus = data.status ?? target.status;
-  if (password) {
-    // HR/Admin may set an initial password via Admin SDK.
-    // emailVerified stays false — employee must still verify via email link or Google.
-    const uid = await provisionEmployeeFirebaseAuth({
-      email: target.email,
-      fullName: data.full_name ?? target.full_name,
-      password,
-      active: nextStatus === 'ACTIVE',
-    });
-    if (uid) data.firebase_uid = uid;
-  } else if (body.status !== undefined && target.firebase_uid && !target.firebase_uid.startsWith('pending:')) {
-    await provisionEmployeeFirebaseAuth({
-      email: target.email,
-      active: nextStatus === 'ACTIVE',
-    }).catch(() => {});
-  }
-
   const employee = await db.employees.update({
     where: { id },
     data,
     select: {
       id: true,
-      firebase_uid: true,
       email: true,
       full_name: true,
       emp_role: true,
@@ -83,12 +58,11 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
       team_leader_id: true,
     },
   });
-  const { firebase_uid, ...rest } = employee;
   return {
     success: true,
     employee: {
-      ...rest,
-      has_auth_account: Boolean(firebase_uid && !firebase_uid.startsWith('pending:')),
+      ...employee,
+      login_status: employee.status === 'ACTIVE' ? 'Allowed' : 'Blocked',
     },
   };
 }, ALLOWED_ADMIN_ROLES);
