@@ -65,13 +65,14 @@
 .ess-topbar-brand {
   display: flex;
   align-items: center;
+  gap: 10px;
 }
 .ess-topbar-brand img {
-  height: 36px;
-  max-width: 140px;
+  height: 32px;
+  width: auto;
+  max-width: 150px;
   object-fit: contain;
-  filter: brightness(0) invert(1);
-  drop-shadow: 0 2px 8px rgba(0,0,0,.3);
+  display: block;
 }
 .ess-topbar-right {
   display: flex;

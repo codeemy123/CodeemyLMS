@@ -385,7 +385,12 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
     <div className="ess-shell">
       <header className="ess-topbar">
         <div className="ess-topbar-brand">
-          <img src="/codeemy-technologies.png" alt="CodeEmy" height={36} />
+          <img
+            src="/codeemy-logo-light.png"
+            onError={(e) => { e.currentTarget.src = '/codeemy-technologies.png'; }}
+            alt="CodeEmy Technologies"
+            height={32}
+          />
         </div>
         <div className="ess-topbar-right">
           <span className="ess-topbar-name">{actor?.full_name}</span>

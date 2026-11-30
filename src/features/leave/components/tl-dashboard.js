@@ -176,7 +176,12 @@ export default function TLDashboard({ actor }) {
     <div className="ess-shell">
       <header className="ess-topbar">
         <div className="ess-topbar-brand">
-          <img src="/codeemy-technologies.png" alt="CodeEmy" height={36} />
+          <img
+            src="/codeemy-logo-light.png"
+            onError={(e) => { e.currentTarget.src = '/codeemy-technologies.png'; }}
+            alt="CodeEmy Technologies"
+            height={32}
+          />
         </div>
         <div className="ess-topbar-right">
           <span className="ess-topbar-name">{actor.full_name}</span>
@@ -198,9 +203,6 @@ export default function TLDashboard({ actor }) {
           </button>
           <button className={`ess-tab ${tab === 'att' ? 'active' : ''}`} onClick={() => setTab('att')}>
             Attendance {attRecords.length > 0 && <span style={{ background: '#8b5cf6', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{attRecords.length}</span>}
-          </button>
-          <button className={`ess-tab ${tab === 'muster' ? 'active' : ''}`} onClick={() => setTab('muster')}>
-            Team Muster
           </button>
         </div>
 
@@ -297,17 +299,6 @@ export default function TLDashboard({ actor }) {
                   </table>
                 </div>
               )
-            )}
-
-            {/* Team Muster Tab */}
-            {tab === 'muster' && (
-              <div>
-                <h3 style={{ fontSize: 16, fontWeight: 600, color: '#1e293b', marginBottom: 16 }}>Team Attendance — {thisMonth}</h3>
-                <div className="ess-chart-card" style={{ maxWidth: 420, marginBottom: 20 }}>
-                  <div className="ess-chart-header"><span>This Month's Attendance Overview</span></div>
-                  <TeamPieChart records={musterRecords} />
-                </div>
-              </div>
             )}
           </>
         )}

@@ -581,7 +581,6 @@ function DashboardHome({ actor, leaves, balance, permRecords, attRecords, loadin
       <h2 className="ess-section-title">Dashboard</h2>
       {loading ? <div className="ess-loading">Loading…</div> : (
         <>
-          <LeaveBalanceCard balance={balance} />
           <div className="ess-stat-grid">
             {[
               { label: 'Leave Days (Approved)', value: leaveDays, color: '#6366f1' },
@@ -650,7 +649,6 @@ const NAV = [
       { id: 'st-att', label: 'Attendance', icon: '▶', page: 'status-att' },
     ],
   },
-  { id: 'muster', icon: '📄', label: 'EMPLOYEE MUSTER', type: 'link' },
 ];
 
 function Sidebar({ activePage, onNavigate, onAction, openGroups, toggleGroup }) {
@@ -748,7 +746,12 @@ export default function EmployeeDashboard({ actor }) {
       {/* Topbar */}
       <header className="ess-topbar">
         <div className="ess-topbar-brand">
-          <img src="/codeemy-technologies.png" alt="CodeEmy" height={36} />
+          <img
+            src="/codeemy-logo-light.png"
+            onError={(e) => { e.currentTarget.src = '/codeemy-technologies.png'; }}
+            alt="CodeEmy Technologies"
+            height={32}
+          />
         </div>
         <div className="ess-topbar-right">
           <span className="ess-topbar-name">{actor.full_name}</span>
@@ -820,18 +823,10 @@ export default function EmployeeDashboard({ actor }) {
             >
               Att Status
             </button>
-            <button
-              type="button"
-              className={`ess-mobile-nav-btn ${activePage === 'muster' ? 'active' : ''}`}
-              onClick={() => setActivePage('muster')}
-            >
-              Muster
-            </button>
           </div>
 
           <div className="ess-breadcrumb">
             Home › {activePage === 'dashboard' ? 'Dashboard' :
-                    activePage === 'muster' ? 'Employee Muster' :
                     activePage === 'status-leave' ? 'Status › Leave' :
                     activePage === 'status-perm' ? 'Status › Permission/OD' :
                     activePage === 'status-att' ? 'Status › Attendance' : activePage}
@@ -865,13 +860,6 @@ export default function EmployeeDashboard({ actor }) {
             <div>
               <h2 className="ess-section-title">Attendance Status</h2>
               {loading ? <div className="ess-loading">Loading…</div> : <AttendanceStatusTable records={attRecords} />}
-            </div>
-          )}
-
-          {activePage === 'muster' && (
-            <div>
-              <h2 className="ess-section-title">Employee Muster</h2>
-              <EmployeeMuster actorId={actor.id} />
             </div>
           )}
         </main>

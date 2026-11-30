@@ -49,7 +49,11 @@
   gap: 12px;
 }
 .leave-topbar-brand img {
-  filter: brightness(0) invert(1);
+  height: 32px;
+  width: auto;
+  max-width: 150px;
+  object-fit: contain;
+  display: block;
 }
 .leave-role-chip {
   font-size: 10px;
