@@ -1,6 +1,7 @@
 // POST /api/leave/apply — Employee submits a new leave application
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
+import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 const VALID_TYPES = ['SICK', 'CASUAL', 'EMERGENCY', 'OTHER'];
@@ -27,7 +28,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       subject: subject.trim(),
       reason: reason.trim(),
       document_url: documentUrl || null,
-      status: 'PENDING_TL',
+    status: initialEmployeeRequestStatus(actor.emp_role),
     },
     select: { id: true, status: true, created_at: true },
   });

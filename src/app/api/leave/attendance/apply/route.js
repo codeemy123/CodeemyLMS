@@ -1,6 +1,7 @@
 // POST /api/leave/attendance/apply — Employee applies for attendance regularization
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
+import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 const VALID_ATT_STATUS = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEK_OFF'];
@@ -39,7 +40,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
     request_out: request_out || null,
     att_status: att_status || 'PRESENT',
     reason: reason.trim(),
-    status: 'PENDING_TL',
+    status: initialEmployeeRequestStatus(actor.emp_role),
     updated_at: new Date(),
   };
 

@@ -1,6 +1,7 @@
 // POST /api/leave/permission/apply — Employee submits a Permission/OD request
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
+import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 const VALID_OD_TYPES = ['PERMISSION', 'ON_DUTY'];
@@ -47,7 +48,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       from_time: from_time || null,
       to_time: to_time || null,
       reason: reason.trim(),
-      status: 'PENDING_TL',
+    status: initialEmployeeRequestStatus(actor.emp_role),
     },
     select: { id: true, status: true, created_at: true },
   });
