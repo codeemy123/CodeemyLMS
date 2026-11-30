@@ -5,6 +5,7 @@ import EmployeesManager from './employees-manager';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
 import LogoutReportModal from './logout-report-modal';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
+import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -127,6 +128,16 @@ export default function HRDashboard({ actor }) {
   const [modal, setModal] = useState(null);
   const [reportModal, setReportModal] = useState(null);
 
+  const { navigateTo: setTabNav, openModal } = useDashboardNavigation({
+    view: tab,
+    setView: setTab,
+    defaultView: 'pending',
+    modal,
+    setModal,
+    reportModal,
+    setReportModal,
+  });
+
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
@@ -158,7 +169,7 @@ export default function HRDashboard({ actor }) {
 
   async function signout() {
     await fetch('/api/leave/session', { method: 'DELETE' });
-    window.location.assign('/leave/login');
+    window.location.replace('/leave/login');
   }
 
   return (
@@ -175,8 +186,12 @@ export default function HRDashboard({ actor }) {
         <div className="ess-topbar-right">
           <AttendanceTopbarWidget
             actor={actor}
-            onCheckInClick={() => setModal({ type: 'apply-att' })}
+            onCheckInClick={() => {
+              setTabNav('att');
+              openModal({ type: 'apply-att' });
+            }}
             onRequestReportModal={(reportConfig) => {
+              openModal(null);
               setReportModal(reportConfig);
             }}
             onAttendanceUpdated={load}
@@ -190,7 +205,19 @@ export default function HRDashboard({ actor }) {
       <div className="ess-dashboard-content">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
           <div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: '0 0 4px' }}>HR Approval Dashboard</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+              {tab !== 'pending' && (
+                <button
+                  type="button"
+                  className="ess-back-btn"
+                  onClick={() => setTabNav('pending')}
+                  title="Back to Leave Requests"
+                >
+                  ← Back
+                </button>
+              )}
+              <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: 0 }}>HR Approval Dashboard</h1>
+            </div>
             <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
               Human Resources Portal &bull; Active Reviews &amp; Company Overview
             </p>
@@ -200,7 +227,7 @@ export default function HRDashboard({ actor }) {
               type="button"
               className="ess-btn primary sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-              onClick={() => setModal({ type: 'apply-leave' })}
+              onClick={() => openModal({ type: 'apply-leave' })}
             >
               <Calendar size={14} /> + Apply Leave
             </button>
@@ -208,7 +235,7 @@ export default function HRDashboard({ actor }) {
               type="button"
               className="ess-btn secondary sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-              onClick={() => setModal({ type: 'apply-perm' })}
+              onClick={() => openModal({ type: 'apply-perm' })}
             >
               <Clock size={14} /> + Perm / OD
             </button>
@@ -216,19 +243,19 @@ export default function HRDashboard({ actor }) {
         </div>
 
         <div className="ess-tabs">
-          <button className={`ess-tab ${tab === 'pending' ? 'active' : ''}`} onClick={() => setTab('pending')}>
+          <button className={`ess-tab ${tab === 'pending' ? 'active' : ''}`} onClick={() => setTabNav('pending')}>
             Leave Requests {leaves.length > 0 && <span style={{ background: '#db2777', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{leaves.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'perm' ? 'active' : ''}`} onClick={() => setTab('perm')}>
+          <button className={`ess-tab ${tab === 'perm' ? 'active' : ''}`} onClick={() => setTabNav('perm')}>
             Permission / OD {permRecords.length > 0 && <span style={{ background: '#3b82f6', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{permRecords.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'att' ? 'active' : ''}`} onClick={() => setTab('att')}>
+          <button className={`ess-tab ${tab === 'att' ? 'active' : ''}`} onClick={() => setTabNav('att')}>
             Attendance {attRecords.length > 0 && <span style={{ background: '#8b5cf6', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{attRecords.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'all' ? 'active' : ''}`} onClick={() => setTab('all')}>All Leave Requests</button>
-          <button className={`ess-tab ${tab === 'muster' ? 'active' : ''}`} onClick={() => setTab('muster')}>Attendance Overview</button>
-          <button className={`ess-tab ${tab === 'employees' ? 'active' : ''}`} onClick={() => setTab('employees')}>Employees &amp; Teams</button>
-          <button className={`ess-tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTab('my')}>
+          <button className={`ess-tab ${tab === 'all' ? 'active' : ''}`} onClick={() => setTabNav('all')}>All Leave Requests</button>
+          <button className={`ess-tab ${tab === 'muster' ? 'active' : ''}`} onClick={() => setTabNav('muster')}>Attendance Overview</button>
+          <button className={`ess-tab ${tab === 'employees' ? 'active' : ''}`} onClick={() => setTabNav('employees')}>Employees &amp; Teams</button>
+          <button className={`ess-tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTabNav('my')}>
             My Requests {myLeaves.length > 0 && <span style={{ background: '#6366f1', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{myLeaves.length}</span>}
           </button>
         </div>
@@ -262,7 +289,7 @@ export default function HRDashboard({ actor }) {
                           <td>
                             <button
                               className="ess-btn primary sm"
-                              onClick={() => setModal({ type: 'leave', item: l })}
+                              onClick={() => openModal({ type: 'leave', item: l })}
                             >
                               HR Review →
                             </button>
@@ -297,7 +324,7 @@ export default function HRDashboard({ actor }) {
                           <td>{r.from_time || '—'}</td>
                           <td>{r.to_time || '—'}</td>
                           <td>{r.tl_action ? `✔ ${r.tl_action}` : (r.status === 'APPROVED' ? '✅ Approved' : '—')}</td>
-                          <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'perm', item: r })}>HR Review →</button></td>
+                          <td><button className="ess-btn primary sm" onClick={() => openModal({ type: 'perm', item: r })}>HR Review →</button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -326,7 +353,7 @@ export default function HRDashboard({ actor }) {
                           <td>{r.shift_in || '—'} → {r.shift_out || '—'}</td>
                           <td><span className={`ess-att-chip ${r.att_status?.toLowerCase()}`}>{r.att_status}</span></td>
                           <td>{r.tl_action ? `✔ ${r.tl_action}` : (r.status === 'APPROVED' ? '✅ Approved' : '—')}</td>
-                          <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'att', item: r })}>HR Review →</button></td>
+                          <td><button className="ess-btn primary sm" onClick={() => openModal({ type: 'att', item: r })}>HR Review →</button></td>
                         </tr>
                       ))}
                     </tbody>

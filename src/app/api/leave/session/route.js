@@ -19,6 +19,20 @@ function cookieOptions(request, maxAge) {
   };
 }
 
+export async function GET(request) {
+  try {
+    const actor = await requireLeaveActor(request);
+    return NextResponse.json({
+      authenticated: true,
+      role: actor.emp_role,
+      department: actor.department,
+      dashboard: getLeaveRoleDashboard(actor.emp_role),
+    });
+  } catch {
+    return NextResponse.json({ authenticated: false }, { status: 401 });
+  }
+}
+
 export async function POST(request) {
   try {
     assertOrigin(request);

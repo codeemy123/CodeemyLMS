@@ -6,6 +6,7 @@ import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm } from './leav
 import LogoutReportModal from './logout-report-modal';
 import { SelfLogoutReportsView } from './logout-reports-view';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
+import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
 
 /* ─── Status helpers ─── */
 const STATUS_LABELS = {
@@ -459,6 +460,16 @@ export default function EmployeeDashboard({ actor }) {
   const [reportModal, setReportModal] = useState(null); // { open, reportType, existingReport, isEnforcedLogout }
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const { navigateTo, openModal } = useDashboardNavigation({
+    view: activePage,
+    setView: setActivePage,
+    defaultView: 'dashboard',
+    modal,
+    setModal,
+    reportModal,
+    setReportModal,
+  });
+
   const [leaves, setLeaves] = useState([]);
   const [balance, setBalance] = useState(null);
   const [permRecords, setPermRecords] = useState([]);
@@ -487,11 +498,11 @@ export default function EmployeeDashboard({ actor }) {
   }
 
   function onAction(action) {
-    setModal(action);
+    openModal(action);
   }
 
   function onNavigate(page) {
-    setActivePage(page);
+    navigateTo(page);
   }
 
   async function signout() {
@@ -514,7 +525,7 @@ export default function EmployeeDashboard({ actor }) {
       console.error('Logout report check error:', err);
     }
     await fetch('/api/leave/session', { method: 'DELETE' });
-    window.location.assign('/leave/login');
+    window.location.replace('/leave/login');
   }
 
   return (
@@ -541,10 +552,11 @@ export default function EmployeeDashboard({ actor }) {
           <AttendanceTopbarWidget
             actor={actor}
             onCheckInClick={() => {
-              setActivePage('status-att');
-              setModal('apply-att');
+              navigateTo('status-att');
+              openModal('apply-att');
             }}
             onRequestReportModal={(reportConfig) => {
+              openModal(null);
               setReportModal(reportConfig);
             }}
             onAttendanceUpdated={loadAll}
@@ -572,12 +584,30 @@ export default function EmployeeDashboard({ actor }) {
 
         {/* Main Content */}
         <main className="ess-content">
-          <div className="ess-breadcrumb">
-            Home › {activePage === 'dashboard' ? 'Dashboard' :
-                    activePage === 'status-leave' ? 'Status › Leave' :
-                    activePage === 'status-perm' ? 'Status › Permission/OD' :
-                    activePage === 'status-att' ? 'Status › Attendance' :
-                    activePage === 'logout-reports' ? 'Logout Reports' : activePage}
+          <div className="ess-breadcrumb" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {activePage !== 'dashboard' && (
+              <button
+                type="button"
+                className="ess-back-btn"
+                onClick={() => onNavigate('dashboard')}
+                title="Back to Dashboard"
+              >
+                ← Back
+              </button>
+            )}
+            <span>
+              <button
+                type="button"
+                style={{ background: 'none', border: 'none', color: '#6366f1', cursor: 'pointer', padding: 0, font: 'inherit', fontWeight: 600 }}
+                onClick={() => onNavigate('dashboard')}
+              >
+                Home
+              </button> › {activePage === 'dashboard' ? 'Dashboard' :
+                      activePage === 'status-leave' ? 'Status › Leave' :
+                      activePage === 'status-perm' ? 'Status › Permission/OD' :
+                      activePage === 'status-att' ? 'Status › Attendance' :
+                      activePage === 'logout-reports' ? 'Logout Reports' : activePage}
+            </span>
           </div>
 
           {/* Emp Info */}

@@ -110,6 +110,16 @@ export default function AttendanceTopbarWidget({
     fetchToday();
   }, [fetchToday]);
 
+  // Handle popstate for checkout modal
+  useEffect(() => {
+    if (!checkOutModalOpen) return;
+    const handlePopState = () => {
+      setCheckOutModalOpen(false);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [checkOutModalOpen]);
+
   // Live timer interval
   useEffect(() => {
     if (!attData.hasCheckedIn || attData.hasCheckedOut || !attData.record) {
@@ -152,6 +162,9 @@ export default function AttendanceTopbarWidget({
       }
     }
     // Open checkout confirmation
+    if (typeof window !== 'undefined') {
+      window.history.pushState({ isModalOpen: true, essCheckoutModal: true }, '', window.location.href);
+    }
     setCheckOutModalOpen(true);
   };
 

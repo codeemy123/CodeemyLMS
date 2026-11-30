@@ -5,6 +5,7 @@ import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateT
 import LogoutReportModal from './logout-report-modal';
 import { SelfLogoutReportsView } from './logout-reports-view';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
+import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -137,6 +138,16 @@ export default function TLDashboard({ actor }) {
   const [modal, setModal] = useState(null); // { type, item }
   const [reportModal, setReportModal] = useState(null); // { open, reportType, existingReport, isEnforcedLogout }
 
+  const { navigateTo: setTabNav, openModal } = useDashboardNavigation({
+    view: tab,
+    setView: setTab,
+    defaultView: 'leave',
+    modal,
+    setModal,
+    reportModal,
+    setReportModal,
+  });
+
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
@@ -184,12 +195,12 @@ export default function TLDashboard({ actor }) {
       console.error('TL logout report check error:', err);
     }
     await fetch('/api/leave/session', { method: 'DELETE' });
-    window.location.assign('/leave/login');
+    window.location.replace('/leave/login');
   }
 
-  function openLeaveModal(item) { setModal({ type: 'leave', item }); }
-  function openPermModal(item) { setModal({ type: 'perm', item }); }
-  function openAttModal(item) { setModal({ type: 'att', item }); }
+  function openLeaveModal(item) { openModal({ type: 'leave', item }); }
+  function openPermModal(item) { openModal({ type: 'perm', item }); }
+  function openAttModal(item) { openModal({ type: 'att', item }); }
 
   return (
     <div className="ess-shell">
@@ -205,8 +216,12 @@ export default function TLDashboard({ actor }) {
         <div className="ess-topbar-right">
           <AttendanceTopbarWidget
             actor={actor}
-            onCheckInClick={() => setModal({ type: 'apply-att' })}
+            onCheckInClick={() => {
+              setTabNav('att');
+              openModal({ type: 'apply-att' });
+            }}
             onRequestReportModal={(reportConfig) => {
+              openModal(null);
               setReportModal(reportConfig);
             }}
             onAttendanceUpdated={load}
@@ -220,7 +235,19 @@ export default function TLDashboard({ actor }) {
       <div className="ess-dashboard-content">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
           <div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: '0 0 4px' }}>Team Approval Dashboard</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+              {tab !== 'leave' && (
+                <button
+                  type="button"
+                  className="ess-back-btn"
+                  onClick={() => setTabNav('leave')}
+                  title="Back to Leave Requests"
+                >
+                  ← Back
+                </button>
+              )}
+              <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: 0 }}>Team Approval Dashboard</h1>
+            </div>
             <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
               Department: <strong>{actor.department || 'All'}</strong> &bull; Team: <strong>{actor.team_name || actor.phone || 'General'}</strong>
             </p>
@@ -230,7 +257,7 @@ export default function TLDashboard({ actor }) {
               type="button"
               className="ess-btn primary sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-              onClick={() => setModal({ type: 'apply-leave' })}
+              onClick={() => openModal({ type: 'apply-leave' })}
             >
               <Calendar size={14} /> + Apply Leave
             </button>
@@ -238,7 +265,7 @@ export default function TLDashboard({ actor }) {
               type="button"
               className="ess-btn secondary sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
-              onClick={() => setModal({ type: 'apply-perm' })}
+              onClick={() => openModal({ type: 'apply-perm' })}
             >
               <Clock size={14} /> + Perm / OD
             </button>
@@ -247,22 +274,22 @@ export default function TLDashboard({ actor }) {
 
         {/* Tabs */}
         <div className="ess-tabs">
-          <button className={`ess-tab ${tab === 'leave' ? 'active' : ''}`} onClick={() => setTab('leave')}>
+          <button className={`ess-tab ${tab === 'leave' ? 'active' : ''}`} onClick={() => setTabNav('leave')}>
             Leave Requests {leaves.length > 0 && <span style={{ background: '#f59e0b', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{leaves.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'perm' ? 'active' : ''}`} onClick={() => setTab('perm')}>
+          <button className={`ess-tab ${tab === 'perm' ? 'active' : ''}`} onClick={() => setTabNav('perm')}>
             Permission / OD {permRecords.length > 0 && <span style={{ background: '#3b82f6', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{permRecords.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'att' ? 'active' : ''}`} onClick={() => setTab('att')}>
+          <button className={`ess-tab ${tab === 'att' ? 'active' : ''}`} onClick={() => setTabNav('att')}>
             Attendance {attRecords.length > 0 && <span style={{ background: '#8b5cf6', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{attRecords.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'overview' ? 'active' : ''}`} onClick={() => setTab('overview')}>
+          <button className={`ess-tab ${tab === 'overview' ? 'active' : ''}`} onClick={() => setTabNav('overview')}>
             Attendance Overview
           </button>
-          <button className={`ess-tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTab('my')}>
+          <button className={`ess-tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTabNav('my')}>
             My Requests {myLeaves.length > 0 && <span style={{ background: '#6366f1', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{myLeaves.length}</span>}
           </button>
-          <button className={`ess-tab ${tab === 'reports' ? 'active' : ''}`} onClick={() => setTab('reports')}>
+          <button className={`ess-tab ${tab === 'reports' ? 'active' : ''}`} onClick={() => setTabNav('reports')}>
             Logout Reports
           </button>
         </div>

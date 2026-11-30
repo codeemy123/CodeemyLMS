@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
@@ -46,6 +46,20 @@ export default function LeaveLoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  // If already authenticated with an active session, automatically redirect to dashboard
+  useEffect(() => {
+    let active = true;
+    fetch('/api/leave/session', { cache: 'no-store' })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (active && data?.authenticated && data?.dashboard) {
+          window.location.replace(data.dashboard);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   async function loginWithGoogle() {
     setBusy(true);
     setError('');
@@ -77,7 +91,7 @@ export default function LeaveLoginPage() {
       setBusy(false);
       return;
     }
-    window.location.assign(getLeaveRoleDashboard(data.role));
+    window.location.replace(getLeaveRoleDashboard(data.role));
   }
 
   return (
