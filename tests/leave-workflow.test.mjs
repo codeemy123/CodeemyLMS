@@ -11,20 +11,37 @@ const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'u
 test('Team Leader and HR roles submit directly to Admin approval', () => {
   for (const role of [
     'TEAM_LEADER',
+    'Team Leader',
+    'TEAM LEADER',
+    'TL',
+    'Team Lead',
+    'Team Lead Sales',
     'TL_SALES',
     'SR_TL_SALES',
     'TL_MARKETING',
     'HR',
     'HR_TL',
     'SR_HR',
+    'Human Resource',
+    { emp_role: 'TEAM_LEADER' },
+    { emp_role: 'EMPLOYEE', department: 'HR' },
+    { emp_role: 'COORDINATOR', department: 'Human Resource' },
   ]) {
-    assert.equal(initialEmployeeRequestStatus(role), 'PENDING_ADMIN', role);
+    assert.equal(initialEmployeeRequestStatus(role), 'PENDING_ADMIN', typeof role === 'object' ? JSON.stringify(role) : role);
   }
 });
 
 test('employees and interns retain the TL to HR to Admin workflow', () => {
-  for (const role of ['TRAINING_INTERN', 'INTERN', 'EMPLOYEE', 'FULLTIME', undefined]) {
-    assert.equal(initialEmployeeRequestStatus(role), 'PENDING_TL', String(role));
+  for (const role of [
+    'TRAINING_INTERN',
+    'INTERN',
+    'EMPLOYEE',
+    'FULLTIME',
+    undefined,
+    { emp_role: 'TRAINING_INTERN', department: 'Sales' },
+    { emp_role: 'EMPLOYEE', department: 'Marketing' },
+  ]) {
+    assert.equal(initialEmployeeRequestStatus(role), 'PENDING_TL', typeof role === 'object' ? JSON.stringify(role) : String(role));
   }
 });
 
@@ -34,7 +51,7 @@ test('all employee request APIs use the role-aware initial approval status', () 
     'src/app/api/leave/permission/apply/route.js',
     'src/app/api/leave/attendance/apply/route.js',
   ]) {
-    assert.match(read(relativePath), /initialEmployeeRequestStatus\(actor\.emp_role\)/, relativePath);
+    assert.match(read(relativePath), /initialEmployeeRequestStatus\(actor(\.emp_role)?\)/, relativePath);
   }
 });
 

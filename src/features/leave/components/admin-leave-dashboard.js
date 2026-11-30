@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, LogOut } from 'lucide-react';
 import EmployeesManager from './employees-manager';
+import { AdminLogoutReportsView } from './logout-reports-view';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -180,9 +181,10 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
         <button className={`ess-tab ${tab === 'all' ? 'active' : ''}`} onClick={() => setTab('all')}>All Leave</button>
         <button className={`ess-tab ${tab === 'muster' ? 'active' : ''}`} onClick={() => setTab('muster')}>Attendance Overview</button>
         <button className={`ess-tab ${tab === 'employees' ? 'active' : ''}`} onClick={() => setTab('employees')}>Employees &amp; Teams</button>
+        <button className={`ess-tab ${tab === 'logout-reports' ? 'active' : ''}`} onClick={() => setTab('logout-reports')}>Logout Reports (Sales &amp; Mkt)</button>
       </div>
 
-      {loading && tab !== 'employees' ? <div className="ess-loading">Loading…</div> : (
+      {loading && tab !== 'employees' && tab !== 'logout-reports' ? <div className="ess-loading">Loading…</div> : (
         <>
           {/* Pending Leave */}
           {tab === 'pending' && (
@@ -205,8 +207,24 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                           <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
-                        <td>{l.tl_reviewed_at ? <span className="ess-approved-tick">✅ {l.tl_reviewer?.full_name || 'TL'}</span> : <span style={{ color: '#f59e0b', fontSize: 11 }}>⏳ Waiting TL</span>}</td>
-                        <td>{l.hr_reviewed_at ? <span className="ess-approved-tick">✅ {l.hr_reviewer?.full_name || 'HR'}</span> : <span style={{ color: '#3b82f6', fontSize: 11 }}>⏳ Waiting HR</span>}</td>
+                        <td>
+                          {l.tl_reviewed_at ? (
+                            <span className="ess-approved-tick">✅ {l.tl_reviewer?.full_name || 'TL'}</span>
+                          ) : l.status === 'PENDING_ADMIN' ? (
+                            <span style={{ color: '#6366f1', fontSize: 11, fontWeight: 600 }}>Direct to Admin</span>
+                          ) : (
+                            <span style={{ color: '#f59e0b', fontSize: 11 }}>⏳ Waiting TL</span>
+                          )}
+                        </td>
+                        <td>
+                          {l.hr_reviewed_at ? (
+                            <span className="ess-approved-tick">✅ {l.hr_reviewer?.full_name || 'HR'}</span>
+                          ) : l.status === 'PENDING_ADMIN' ? (
+                            <span style={{ color: '#6366f1', fontSize: 11, fontWeight: 600 }}>Direct to Admin</span>
+                          ) : (
+                            <span style={{ color: '#3b82f6', fontSize: 11 }}>⏳ Waiting HR</span>
+                          )}
+                        </td>
                         <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'leave', item: l })}>Decide →</button></td>
                       </tr>
                     ))}
@@ -237,8 +255,8 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                         <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                         <td>{r.from_time || '—'} — {r.to_time || '—'}</td>
                         <td style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.reason}</td>
-                        <td>{r.tl_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : '—'}</td>
-                        <td>{r.hr_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : '—'}</td>
+                        <td>{r.tl_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : r.status === 'PENDING_ADMIN' ? <span style={{ color: '#6366f1', fontSize: 11, fontWeight: 600 }}>Direct</span> : '—'}</td>
+                        <td>{r.hr_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : r.status === 'PENDING_ADMIN' ? <span style={{ color: '#6366f1', fontSize: 11, fontWeight: 600 }}>Direct</span> : '—'}</td>
                         <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'perm', item: r })}>Decide →</button></td>
                       </tr>
                     ))}
@@ -269,8 +287,8 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                         <td>{r.shift_out || '—'}</td>
                         <td><span className={`ess-att-chip ${r.att_status?.toLowerCase()}`}>{r.att_status}</span></td>
                         <td>{r.reason}</td>
-                        <td>{r.tl_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : '—'}</td>
-                        <td>{r.hr_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : '—'}</td>
+                        <td>{r.tl_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : r.status === 'PENDING_ADMIN' ? <span style={{ color: '#6366f1', fontSize: 11, fontWeight: 600 }}>Direct</span> : '—'}</td>
+                        <td>{r.hr_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : r.status === 'PENDING_ADMIN' ? <span style={{ color: '#6366f1', fontSize: 11, fontWeight: 600 }}>Direct</span> : '—'}</td>
                         <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'att', item: r })}>Decide →</button></td>
                       </tr>
                     ))}
@@ -322,6 +340,9 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
 
           {/* Employees & Teams */}
           {tab === 'employees' && <EmployeesManager />}
+
+          {/* Sales & Marketing Logout Reports */}
+          {tab === 'logout-reports' && <AdminLogoutReportsView />}
         </>
       )}
 

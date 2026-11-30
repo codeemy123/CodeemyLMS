@@ -1,5 +1,6 @@
 // GET /api/leave/my — Employee sees their own leave applications + annual balance
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
+import { isDirectAdminApprover } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 export const ANNUAL_LEAVE_ALLOWANCE = {
@@ -34,6 +35,17 @@ export function computeLeaveBalance(leaves, year = new Date().getUTCFullYear()) 
 }
 
 export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
+  // If the actor is a TL, HR, or Manager, any requests in PENDING_TL/HR transition directly to PENDING_ADMIN
+  if (isDirectAdminApprover(actor)) {
+    await db.leave_applications.updateMany({
+      where: {
+        employee_id: actor.id,
+        status: { in: ['PENDING_TL', 'PENDING_HR'] },
+      },
+      data: { status: 'PENDING_ADMIN' },
+    }).catch(() => {});
+  }
+
   const leaves = await db.leave_applications.findMany({
     where: { employee_id: actor.id },
     orderBy: { created_at: 'desc' },

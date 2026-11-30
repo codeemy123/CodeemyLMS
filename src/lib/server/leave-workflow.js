@@ -1,18 +1,88 @@
-import { HR_ROLES, TL_ROLES } from '../leave-roles.js';
+import { HR_ROLES, TL_ROLES, MANAGER_ROLES } from '../leave-roles.js';
 
-const DIRECT_ADMIN_ROLE_CODES = new Set([...TL_ROLES, ...HR_ROLES]);
+const DIRECT_ADMIN_ROLE_CODES = new Set([
+  ...TL_ROLES,
+  ...HR_ROLES,
+  ...MANAGER_ROLES,
+]);
 
-function normaliseRole(value) {
-  return String(value || '').trim().toUpperCase();
+/**
+ * Checks whether an actor or role qualifies as a Team Leader, HR, or Management,
+ * which means their requests skip subordinate review and go directly to Admin approval.
+ */
+export function isDirectAdminApprover(roleOrActor, department = '') {
+  let role = '';
+  let dept = '';
+
+  if (roleOrActor && typeof roleOrActor === 'object') {
+    role = String(roleOrActor.emp_role || '').trim();
+    dept = String(roleOrActor.department || department || '').trim();
+  } else {
+    role = String(roleOrActor || '').trim();
+    dept = String(department || '').trim();
+  }
+
+  const rUpper = role.toUpperCase();
+  // Normalize spaces, dots, hyphens: "TEAM LEADER" -> "TEAM_LEADER", "SR. HR" -> "SR_HR"
+  const rNorm = rUpper.replace(/[\s\.-]+/g, '_').replace(/_+/g, '_');
+  const dUpper = dept.toUpperCase();
+
+  // 1. Exact or normalized role code match
+  if (DIRECT_ADMIN_ROLE_CODES.has(rNorm) || DIRECT_ADMIN_ROLE_CODES.has(rUpper)) {
+    return true;
+  }
+
+  // 2. Team Leader role variations
+  if (
+    rNorm === 'TL' ||
+    rNorm === 'TEAM_LEADER' ||
+    rNorm === 'TEAM_LEAD' ||
+    rUpper.includes('LEADER') ||
+    rUpper.includes('LEAD') ||
+    rNorm.startsWith('TL_') ||
+    rNorm.endsWith('_TL') ||
+    rNorm.includes('_TL_')
+  ) {
+    return true;
+  }
+
+  // 3. HR role variations
+  if (
+    rNorm === 'HR' ||
+    rNorm === 'SR_HR' ||
+    rNorm === 'HR_TL' ||
+    rUpper === 'HUMAN RESOURCE' ||
+    rNorm.startsWith('HR_') ||
+    rNorm.endsWith('_HR') ||
+    rNorm.includes('_HR_')
+  ) {
+    return true;
+  }
+
+  // 4. Department is HR / Human Resource
+  if (dUpper === 'HR' || dUpper.includes('HUMAN RESOURCE') || dUpper.includes('HR')) {
+    return true;
+  }
+
+  // 5. Manager / Management / Admin / Head
+  if (
+    rNorm === 'ADMIN' ||
+    rNorm === 'MANAGER' ||
+    rUpper.includes('ADMIN') ||
+    rUpper.includes('MANAGER') ||
+    rUpper.includes('HEAD')
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
  * Team Leaders and HR are senior approvers, so their own requests skip the
- * TL/HR stages and enter the existing Admin approval queue directly.
- * Employees and interns retain the normal TL -> HR -> Admin workflow.
+ * TL/HR stages and enter the existing Admin approval queue directly (PENDING_ADMIN).
+ * Regular employees and interns retain the normal TL -> HR -> Admin workflow (PENDING_TL).
  */
-export function initialEmployeeRequestStatus(empRole) {
-  return DIRECT_ADMIN_ROLE_CODES.has(normaliseRole(empRole))
-    ? 'PENDING_ADMIN'
-    : 'PENDING_TL';
+export function initialEmployeeRequestStatus(roleOrActor, department = '') {
+  return isDirectAdminApprover(roleOrActor, department) ? 'PENDING_ADMIN' : 'PENDING_TL';
 }

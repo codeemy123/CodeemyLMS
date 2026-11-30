@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Menu, X, MapPin } from 'lucide-react';
 import { LEAVE_ROLE_LABELS as ROLE_LABELS } from '@/lib/leave-roles';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm } from './leave-apply-modals';
+import LogoutReportModal from './logout-report-modal';
+import { SelfLogoutReportsView } from './logout-reports-view';
 
 /* ─── Status helpers ─── */
 const STATUS_LABELS = {
@@ -388,6 +390,7 @@ const NAV = [
       { id: 'st-att', label: 'Attendance', icon: '▶', page: 'status-att' },
     ],
   },
+  { id: 'logout-reports', icon: '📋', label: 'LOGOUT REPORTS', type: 'link' },
 ];
 
 function Sidebar({ isOpen, onClose, activePage, onNavigate, onAction, openGroups, toggleGroup }) {
@@ -452,6 +455,7 @@ export default function EmployeeDashboard({ actor }) {
   const [activePage, setActivePage] = useState('dashboard');
   const [openGroups, setOpenGroups] = useState({ request: false, status: false });
   const [modal, setModal] = useState(null); // 'apply-leave' | 'apply-perm' | 'apply-att'
+  const [reportModal, setReportModal] = useState(null); // { open, reportType, existingReport, isEnforcedLogout }
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [leaves, setLeaves] = useState([]);
@@ -490,6 +494,24 @@ export default function EmployeeDashboard({ actor }) {
   }
 
   async function signout() {
+    try {
+      const res = await fetch('/api/leave/reports/today', { cache: 'no-store' });
+      if (res.ok) {
+        const todayData = await res.json();
+        if (todayData.required && !todayData.submitted) {
+          // Mandatory logout report intercepted!
+          setReportModal({
+            open: true,
+            reportType: todayData.reportType,
+            existingReport: null,
+            isEnforcedLogout: true,
+          });
+          return;
+        }
+      }
+    } catch (err) {
+      console.error('Logout report check error:', err);
+    }
     await fetch('/api/leave/session', { method: 'DELETE' });
     window.location.assign('/leave/login');
   }
@@ -554,7 +576,8 @@ export default function EmployeeDashboard({ actor }) {
             Home › {activePage === 'dashboard' ? 'Dashboard' :
                     activePage === 'status-leave' ? 'Status › Leave' :
                     activePage === 'status-perm' ? 'Status › Permission/OD' :
-                    activePage === 'status-att' ? 'Status › Attendance' : activePage}
+                    activePage === 'status-att' ? 'Status › Attendance' :
+                    activePage === 'logout-reports' ? 'Logout Reports' : activePage}
           </div>
 
           {/* Emp Info */}
@@ -587,6 +610,10 @@ export default function EmployeeDashboard({ actor }) {
               {loading ? <div className="ess-loading">Loading…</div> : <AttendanceStatusTable records={attRecords} />}
             </div>
           )}
+
+          {activePage === 'logout-reports' && (
+            <SelfLogoutReportsView actor={actor} />
+          )}
         </main>
       </div>
 
@@ -599,6 +626,28 @@ export default function EmployeeDashboard({ actor }) {
       )}
       {modal === 'apply-att' && (
         <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); loadAll(); }} />
+      )}
+      {reportModal?.open && (
+        <LogoutReportModal
+          actor={actor}
+          reportType={reportModal.reportType}
+          existingReport={reportModal.existingReport}
+          isEnforcedLogout={reportModal.isEnforcedLogout}
+          onClose={() => setReportModal(null)}
+          onSuccess={async () => {
+            if (reportModal.isEnforcedLogout) {
+              const res = await fetch('/api/leave/session', { method: 'DELETE' });
+              if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || 'Failed to complete sign out after report submission. Please retry.');
+              }
+              window.location.assign('/leave/login');
+            } else {
+              setReportModal(null);
+              loadAll();
+            }
+          }}
+        />
       )}
     </div>
   );

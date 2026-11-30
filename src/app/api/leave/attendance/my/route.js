@@ -1,9 +1,20 @@
 // GET /api/leave/attendance/my — Employee views own attendance records
 // ?month=YYYY-MM optional filter
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
+import { isDirectAdminApprover } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 export const GET = leaveAuthenticated(async (request, _ctx, actor, db) => {
+  if (isDirectAdminApprover(actor)) {
+    await db.employee_attendance.updateMany({
+      where: {
+        employee_id: actor.id,
+        status: { in: ['PENDING_TL', 'PENDING_HR'] },
+      },
+      data: { status: 'PENDING_ADMIN' },
+    }).catch(() => {});
+  }
+
   const url = new URL(request.url);
   const month = url.searchParams.get('month'); // e.g. "2026-11"
 

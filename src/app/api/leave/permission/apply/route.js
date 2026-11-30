@@ -48,7 +48,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       from_time: from_time || null,
       to_time: to_time || null,
       reason: reason.trim(),
-    status: initialEmployeeRequestStatus(actor.emp_role),
+      status: initialEmployeeRequestStatus(actor),
     },
     select: { id: true, status: true, created_at: true },
   });

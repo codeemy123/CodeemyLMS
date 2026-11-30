@@ -1,8 +1,19 @@
 // GET /api/leave/permission/my — Employee views own Permission/OD requests
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
+import { isDirectAdminApprover } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
+  if (isDirectAdminApprover(actor)) {
+    await db.permission_od_requests.updateMany({
+      where: {
+        employee_id: actor.id,
+        status: { in: ['PENDING_TL', 'PENDING_HR'] },
+      },
+      data: { status: 'PENDING_ADMIN' },
+    }).catch(() => {});
+  }
+
   const records = await db.permission_od_requests.findMany({
     where: { employee_id: actor.id },
     orderBy: { created_at: 'desc' },

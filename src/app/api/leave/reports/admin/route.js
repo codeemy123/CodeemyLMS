@@ -1,0 +1,66 @@
+import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
+import { MANAGER_ROLES, HR_ROLES } from '@/lib/leave-roles';
+import { isWithin24Hours } from '@/lib/server/logout-reports';
+export const runtime = 'nodejs';
+
+export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => {
+  const url = new URL(request.url);
+  const department = url.searchParams.get('department');
+  const team = url.searchParams.get('team');
+  const reportType = url.searchParams.get('reportType');
+  const fromDate = url.searchParams.get('from');
+  const toDate = url.searchParams.get('to');
+  const employeeId = url.searchParams.get('employeeId');
+
+  const where = {};
+
+  if (reportType) {
+    where.report_type = reportType;
+  }
+
+  if (employeeId) {
+    where.employee_id = employeeId;
+  }
+
+  if (fromDate || toDate) {
+    where.report_date = {};
+    if (fromDate) where.report_date.gte = new Date(fromDate);
+    if (toDate) where.report_date.lte = new Date(toDate);
+  }
+
+  const employeeWhere = {};
+  if (department) {
+    employeeWhere.department = { equals: department, mode: 'insensitive' };
+  }
+  if (team) {
+    employeeWhere.phone = { equals: team, mode: 'insensitive' };
+  }
+
+  if (Object.keys(employeeWhere).length > 0) {
+    where.employee = employeeWhere;
+  }
+
+  const rows = await db.daily_logout_reports.findMany({
+    where,
+    orderBy: [{ report_date: 'desc' }, { created_at: 'desc' }],
+    include: {
+      employee: {
+        select: {
+          id: true,
+          full_name: true,
+          email: true,
+          department: true,
+          phone: true,
+          emp_role: true,
+        },
+      },
+    },
+  });
+
+  const reports = rows.map((r) => ({
+    ...r,
+    canEdit: isWithin24Hours(r.created_at),
+  }));
+
+  return { reports };
+}, [...MANAGER_ROLES, ...HR_ROLES]);

@@ -2,6 +2,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, MapPin, Calendar, Clock, ShieldCheck, UserCheck } from 'lucide-react';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
+import LogoutReportModal from './logout-report-modal';
+import { SelfLogoutReportsView } from './logout-reports-view';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -132,6 +134,7 @@ export default function TLDashboard({ actor }) {
   const [myAtt, setMyAtt] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // { type, item }
+  const [reportModal, setReportModal] = useState(null); // { open, reportType, existingReport, isEnforcedLogout }
 
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -161,6 +164,24 @@ export default function TLDashboard({ actor }) {
   useEffect(() => { load(); }, [load]);
 
   async function signout() {
+    try {
+      const res = await fetch('/api/leave/reports/today', { cache: 'no-store' });
+      if (res.ok) {
+        const todayData = await res.json();
+        if (todayData.required && !todayData.submitted) {
+          // Mandatory logout report intercepted for TL!
+          setReportModal({
+            open: true,
+            reportType: todayData.reportType,
+            existingReport: null,
+            isEnforcedLogout: true,
+          });
+          return;
+        }
+      }
+    } catch (err) {
+      console.error('TL logout report check error:', err);
+    }
     await fetch('/api/leave/session', { method: 'DELETE' });
     window.location.assign('/leave/login');
   }
@@ -240,6 +261,9 @@ export default function TLDashboard({ actor }) {
           </button>
           <button className={`ess-tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTab('my')}>
             My Requests {myLeaves.length > 0 && <span style={{ background: '#6366f1', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{myLeaves.length}</span>}
+          </button>
+          <button className={`ess-tab ${tab === 'reports' ? 'active' : ''}`} onClick={() => setTab('reports')}>
+            Logout Reports
           </button>
         </div>
 
@@ -446,6 +470,11 @@ export default function TLDashboard({ actor }) {
                 )}
               </div>
             )}
+
+            {/* Logout Reports Tab */}
+            {tab === 'reports' && (
+              <SelfLogoutReportsView actor={actor} />
+            )}
           </>
         )}
       </div>
@@ -510,6 +539,30 @@ export default function TLDashboard({ actor }) {
       )}
       {modal?.type === 'apply-att' && (
         <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
+      )}
+
+      {/* Logout Report Modal */}
+      {reportModal?.open && (
+        <LogoutReportModal
+          actor={actor}
+          reportType={reportModal.reportType}
+          existingReport={reportModal.existingReport}
+          isEnforcedLogout={reportModal.isEnforcedLogout}
+          onClose={() => setReportModal(null)}
+          onSuccess={async () => {
+            if (reportModal.isEnforcedLogout) {
+              const res = await fetch('/api/leave/session', { method: 'DELETE' });
+              if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || 'Failed to complete sign out after report submission. Please retry.');
+              }
+              window.location.assign('/leave/login');
+            } else {
+              setReportModal(null);
+              load();
+            }
+          }}
+        />
       )}
     </div>
   );

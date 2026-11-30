@@ -4,7 +4,8 @@ import { firebaseAuth } from '@/lib/server/firebase';
 import { getPrisma } from '@/lib/prisma';
 import { assertOrigin, ApiError, jsonBody, errorResponse } from '@/lib/server/api';
 import { isConfiguredAdminEmail } from '@/lib/server/admin-identity';
-import { isVerifiedEmployeeToken, leaveSessionCookie } from '@/lib/server/leave-auth';
+import { isVerifiedEmployeeToken, leaveSessionCookie, requireLeaveActor } from '@/lib/server/leave-auth';
+import { getLogoutReportType, getTodayISTDate } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
 
 function cookieOptions(request, maxAge) {
@@ -75,6 +76,38 @@ export async function POST(request) {
 export async function DELETE(request) {
   try {
     assertOrigin(request);
+
+    // Verify if the active user is in Sales or Marketing
+    let actor = null;
+    try {
+      actor = await requireLeaveActor(request);
+    } catch {
+      // If there is no valid session / token, allow clearing the cookie
+    }
+
+    if (actor) {
+      const reportType = getLogoutReportType(actor);
+      if (reportType) {
+        // Sales or Marketing user: enforce today's report submission in IST
+        const db = getPrisma();
+        const todayDate = getTodayISTDate();
+
+        const report = await db.daily_logout_reports.findFirst({
+          where: {
+            employee_id: actor.id,
+            report_date: todayDate,
+          },
+        });
+
+        if (!report) {
+          throw new ApiError(
+            403,
+            'Mandatory Daily Logout Report required: Sales & Marketing team members must submit today’s logout report before signing out.'
+          );
+        }
+      }
+    }
+
     const response = NextResponse.json({ signedOut: true });
     response.cookies.set(leaveSessionCookie, '', cookieOptions(request, 0));
     return response;

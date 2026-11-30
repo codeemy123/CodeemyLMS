@@ -40,6 +40,8 @@ model employees {
   att_hr_reviews         employee_attendance[]    @relation("AttHRReviewer")
   att_admin_reviews      employee_attendance[]    @relation("AttAdminReviewer")
 
+  daily_logout_reports   daily_logout_reports[]   @relation("EmployeeLogoutReports")
+
   @@index([emp_role], map: "idx_employees_role")
   @@index([team_leader_id], map: "idx_employees_tl")
 }
@@ -182,6 +184,25 @@ model leave_organization_settings {
   key        String   @id @db.VarChar(100)
   value      Json
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
+model daily_logout_reports {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  employee_id  String    @db.Uuid
+  employee     employees @relation("EmployeeLogoutReports", fields: [employee_id], references: [id], onDelete: Cascade)
+  report_type  String    @db.VarChar(30) // SALES_EMP | SALES_TL | MKT_EMP | MKT_TL
+  report_date  DateTime  @db.Date
+  metrics      Json
+  confirmation Boolean   @default(true)
+  tl_status    String    @default("PENDING") @db.VarChar(20) // PENDING | VERIFIED
+  tl_note      String?
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@unique([employee_id, report_date], map: "uq_emp_report_date")
+  @@index([employee_id], map: "idx_report_employee")
+  @@index([report_date], map: "idx_report_date")
+  @@index([report_type], map: "idx_report_type")
 }
 
 // ─── End Leave Management System ──────────────────────────────────────────────
