@@ -277,7 +277,7 @@ export default function TLDashboard({ actor }) {
                 <div className="ess-table-wrap">
                   <table className="ess-table">
                     <thead><tr>
-                      <th>Employee</th><th>Date</th><th>Applied Date &amp; Time</th><th>Shift</th><th>Shift In</th><th>Shift Out</th><th>Req In</th><th>Req Out</th><th>Att Status</th><th>Reason</th><th>Action</th>
+                      <th>Employee</th><th>Date</th><th>Applied Date &amp; Time</th><th>Shift</th><th>Shift In</th><th>Shift Out</th><th>Att Status</th><th>Reason</th><th>Action</th>
                     </tr></thead>
                     <tbody>
                       {attRecords.map(r => (
@@ -288,8 +288,6 @@ export default function TLDashboard({ actor }) {
                           <td>{r.shift}</td>
                           <td>{r.shift_in || '—'}</td>
                           <td>{r.shift_out || '—'}</td>
-                          <td>{r.request_in || '—'}</td>
-                          <td>{r.request_out || '—'}</td>
                           <td><span className={`ess-att-chip ${r.att_status?.toLowerCase()}`}>{r.att_status}</span></td>
                           <td>{r.reason}</td>
                           <td><button className="ess-btn primary sm" onClick={() => openAttModal(r)}>Review →</button></td>
@@ -347,8 +345,6 @@ export default function TLDashboard({ actor }) {
             { label: 'Shift', value: modal.item.shift },
             { label: 'Shift In', value: modal.item.shift_in || '—' },
             { label: 'Shift Out', value: modal.item.shift_out || '—' },
-            { label: 'Req In', value: modal.item.request_in || '—' },
-            { label: 'Req Out', value: modal.item.request_out || '—' },
             { label: 'Att Status', value: modal.item.att_status },
             { label: 'Reason', value: modal.item.reason },
           ]}

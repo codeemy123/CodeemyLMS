@@ -257,7 +257,7 @@ function ApplyPermissionForm({ onClose, onSuccess }) {
 function ApplyAttendanceForm({ onClose, onSuccess }) {
   const [form, setForm] = useState({
     att_date: '', week_off: false, shift: 'GENERAL',
-    shift_in: '', shift_out: '', request_in: '', request_out: '',
+    shift_in: '', shift_out: '',
     att_status: 'PRESENT', reason: '',
   });
   const [busy, setBusy] = useState(false);
@@ -316,14 +316,6 @@ function ApplyAttendanceForm({ onClose, onSuccess }) {
             </label>
             <label className="ess-field"><span>Shift Out Time</span>
               <input type="time" value={form.shift_out} onChange={e => setForm(f => ({ ...f, shift_out: e.target.value }))} />
-            </label>
-          </div>
-          <div className="ess-form-row two-col">
-            <label className="ess-field"><span>Request Time In</span>
-              <input type="time" value={form.request_in} onChange={e => setForm(f => ({ ...f, request_in: e.target.value }))} />
-            </label>
-            <label className="ess-field"><span>Request Time Out</span>
-              <input type="time" value={form.request_out} onChange={e => setForm(f => ({ ...f, request_out: e.target.value }))} />
             </label>
           </div>
           <label className="ess-field"><span>Reason</span>
@@ -419,7 +411,7 @@ function AttendanceStatusTable({ records }) {
       <table className="ess-table">
         <thead><tr>
           <th>Date</th><th>Shift</th><th>Shift In</th><th>Shift Out</th>
-          <th>Req In</th><th>Req Out</th><th>Att Status</th><th>Status</th><th>Reason</th>
+          <th>Att Status</th><th>Status</th><th>Reason</th>
         </tr></thead>
         <tbody>
           {records.map(r => (
@@ -428,8 +420,6 @@ function AttendanceStatusTable({ records }) {
               <td>{r.shift}</td>
               <td>{r.shift_in || '—'}</td>
               <td>{r.shift_out || '—'}</td>
-              <td>{r.request_in || '—'}</td>
-              <td>{r.request_out || '—'}</td>
               <td>
                 <span className={`ess-att-chip ${r.att_status?.toLowerCase()}`}>{r.att_status}</span>
               </td>
