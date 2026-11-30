@@ -1,14 +1,23 @@
 import { authenticated } from '@/lib/server/auth';
 import { ApiError, jsonBody, uuid } from '@/lib/server/api';
 export const runtime = 'nodejs';
-export const GET = authenticated(async (_request, _context, actor, db) => ({
-  notifications: await db.notifications.findMany({
-    where: { user_id: actor.id },
-    orderBy: { created_at: 'desc' },
-    take: 200,
-  }),
-  unreadCount: await db.notifications.count({ where: { user_id: actor.id, is_read: false } }),
-}));
+export const GET = authenticated(async (_request, _context, actor, db) => {
+  try {
+    return {
+      notifications: await db.notifications.findMany({
+        where: { user_id: actor.id },
+        orderBy: { created_at: 'desc' },
+        take: 200,
+      }),
+      unreadCount: await db.notifications.count({ where: { user_id: actor.id, is_read: false } }),
+    };
+  } catch (err) {
+    if (err.code === 'P2021' || err.code === 'P2022') {
+      return { notifications: [], unreadCount: 0 };
+    }
+    throw err;
+  }
+});
 export const PATCH = authenticated(async (request, _context, actor, db) => {
   const body = await jsonBody(request);
   let ids;

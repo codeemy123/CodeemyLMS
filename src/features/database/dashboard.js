@@ -25,23 +25,45 @@ export default function DatabaseDashboard() {
     setError('');
     try {
       const [c, s, n, people, batches, approvals] = await Promise.all([
-        api('/api/courses'),
-        api('/api/class-sessions'),
-        api('/api/notifications'),
-        role === 'Admin' ? api('/api/people') : Promise.resolve({ users: [] }),
-        role === 'Admin' ? api('/api/batches') : Promise.resolve({ batches: [] }),
+        api('/api/courses').catch((err) => {
+          console.error('Failed to load courses:', err);
+          return { courses: [] };
+        }),
+        api('/api/class-sessions').catch((err) => {
+          console.error('Failed to load class sessions:', err);
+          return { sessions: [] };
+        }),
+        api('/api/notifications').catch((err) => {
+          console.error('Failed to load notifications:', err);
+          return { notifications: [], unreadCount: 0 };
+        }),
         role === 'Admin'
-          ? api('/api/admin/approvals')
+          ? api('/api/people').catch((err) => {
+              console.error('Failed to load people:', err);
+              return { users: [] };
+            })
+          : Promise.resolve({ users: [] }),
+        role === 'Admin'
+          ? api('/api/batches').catch((err) => {
+              console.error('Failed to load batches:', err);
+              return { batches: [] };
+            })
+          : Promise.resolve({ batches: [] }),
+        role === 'Admin'
+          ? api('/api/admin/approvals').catch((err) => {
+              console.error('Failed to load approvals:', err);
+              return { pendingCount: 0 };
+            })
           : Promise.resolve({ pendingCount: 0 }),
       ]);
       setData({
-        courses: c.courses || [],
-        sessions: s.sessions || [],
-        unread: n.unreadCount || 0,
-        notifications: n.notifications || [],
-        people: people.users || [],
-        batches: batches.batches || [],
-        approvalCount: approvals.pendingCount || 0,
+        courses: c?.courses || [],
+        sessions: s?.sessions || [],
+        unread: n?.unreadCount || 0,
+        notifications: n?.notifications || [],
+        people: people?.users || [],
+        batches: batches?.batches || [],
+        approvalCount: approvals?.pendingCount || 0,
       });
     } catch (e) {
       setError(e.message);

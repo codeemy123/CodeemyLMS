@@ -4,13 +4,22 @@ import { sessionScope } from '@/lib/server/data-access';
 import { zoomRequest } from '@/lib/server/zoom';
 import { sendClassInvitationEmails } from '@/lib/server/class-invitations';
 export const runtime = 'nodejs';
-export const GET = authenticated(async (_request, _context, actor, db) => ({
-  sessions: await db.class_sessions.findMany({
-    where: sessionScope(actor),
-    orderBy: { start_at: 'desc' },
-    include: { batches: { select: { id: true, name: true, course_id: true } } },
-  }),
-}));
+export const GET = authenticated(async (_request, _context, actor, db) => {
+  try {
+    return {
+      sessions: await db.class_sessions.findMany({
+        where: sessionScope(actor),
+        orderBy: { start_at: 'desc' },
+        include: { batches: { select: { id: true, name: true, course_id: true } } },
+      }),
+    };
+  } catch (err) {
+    if (err.code === 'P2021' || err.code === 'P2022') {
+      return { sessions: [] };
+    }
+    throw err;
+  }
+});
 
 export const POST = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN']);
