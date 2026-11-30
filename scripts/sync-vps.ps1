@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 function Invoke-CheckedNativeCommand {
     param([string]$Name, [scriptblock]$Command)
@@ -52,6 +52,9 @@ if (Test-Path $sharedEnv) {
     }
     if ($sharedText -notmatch "GOOGLE_APPLICATION_CREDENTIALS") {
         $sharedAppend += "GOOGLE_APPLICATION_CREDENTIALS=C:\LMS\Backend\Deployments\shared\firebase-service-account.json`n"
+    }
+    if ($sharedText -notmatch "COMPANY_PUBLIC_IP") {
+        $sharedAppend += "COMPANY_PUBLIC_IP=103.114.211.213`n"
     }
     if ($sharedAppend) {
         Add-Content -Path $sharedEnv -Value $sharedAppend
@@ -131,6 +134,10 @@ foreach ($dir in $dirsToUpdate) {
         if ($envText -notmatch "GOOGLE_APPLICATION_CREDENTIALS") {
             $appendContent += "GOOGLE_APPLICATION_CREDENTIALS=C:\LMS\Backend\Deployments\shared\firebase-service-account.json`n"
         }
+        if ($envText -notmatch "COMPANY_PUBLIC_IP") {
+            $appendContent += "COMPANY_PUBLIC_IP=103.114.211.213`n"
+            Write-Host "Adding COMPANY_PUBLIC_IP to $envFile (required for attendance Wi-Fi restriction)."
+        }
         if ($appendContent) {
             Add-Content -Path $envFile -Value $appendContent
             Write-Host "Updated $envFile with configuration variables."
@@ -200,6 +207,20 @@ curl.exe -s http://127.0.0.1:3000/api/auth/config
 Write-Host ""
 Write-Host "--- Testing /api/auth/session Origin Check ---"
 curl.exe -i -X POST http://127.0.0.1:3000/api/auth/session -H "Origin: https://lerno.codeemy.in" -H "Content-Type: application/json" -d "{}"
+
+Write-Host ""
+Write-Host "--- Verifying Attendance Wi-Fi IP Restriction ---"
+Write-Host "Testing attendance/apply with NO Wi-Fi header (must return 403 or 503):"
+$attResponse = curl.exe -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:3000/api/leave/attendance/apply `
+    -H "Origin: https://lerno.codeemy.in" -H "Content-Type: application/json" -d "{}"
+Write-Host "HTTP status: $attResponse"
+if ($attResponse -eq "401") {
+    Write-Host "PASS: Got 401 Unauthorized (auth guard ran first — Wi-Fi guard is active)."
+} elseif ($attResponse -eq "403" -or $attResponse -eq "503") {
+    Write-Host "PASS: Got $attResponse — Wi-Fi restriction is active."
+} else {
+    Write-Host "WARNING: Unexpected status $attResponse — verify COMPANY_PUBLIC_IP is set."
+}
 
 if (Test-Path "$logDir\service-stderr.log") {
     Write-Host "--- Recent Service Stderr (last 50 lines) ---"

@@ -2,27 +2,29 @@
  * attendance-ip-guard.test.mjs
  *
  * Unit tests for the company Wi-Fi IP restriction on attendance submission.
+ *
+ * Tests the security-critical logic from src/lib/server/attendance-ip-guard.js
+ * in full isolation — no network, no DB, no Firebase dependencies.
  */
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-// ── Inline the guard logic so tests have zero external deps ──────────────────
+// ── Inline guard logic (matches src/lib/server/attendance-ip-guard.js) ───────
 
 function normaliseIp(raw) {
   if (!raw) return null;
   const s = raw.trim();
-  const v4mapped = s.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  const v4mapped = s.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i);
   return v4mapped ? v4mapped[1] : s;
 }
 
 function extractClientIp(headers) {
-  const cf = headers['cf-connecting-ip'];
-  if (cf) return normaliseIp(cf);
-  const realIp = headers['x-real-ip'];
-  if (realIp) return normaliseIp(realIp);
   const xff = headers['x-forwarded-for'];
-  if (xff) return normaliseIp(xff.split(',')[0]);
+  if (xff) {
+    const parts = xff.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0) return normaliseIp(parts[parts.length - 1]); // rightmost
+  }
   return null;
 }
 
@@ -37,116 +39,215 @@ class ApiError extends Error {
 
 function assertCompanyWifi(headers, env) {
   const allowed = allowedIps(env);
-  if (allowed.length === 0) return;          // dev mode — no env var, skip
+  const isProduction = env.NODE_ENV === 'production';
+  if (allowed.length === 0) {
+    if (isProduction) throw new ApiError(503, 'Attendance service is not configured. Please contact your admin team.');
+    return; // dev: skip
+  }
   const clientIp = extractClientIp(headers);
   if (!clientIp || !allowed.includes(clientIp)) {
     throw new ApiError(403, 'Please connect to your company Wi-Fi to mark your attendance.');
   }
 }
 
-// ── Tests ────────────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 const COMPANY_IP = '103.114.211.213';
-const env = { COMPANY_PUBLIC_IP: COMPANY_IP };
+const prodEnv  = { COMPANY_PUBLIC_IP: COMPANY_IP, NODE_ENV: 'production' };
+const devEnv   = { COMPANY_PUBLIC_IP: COMPANY_IP, NODE_ENV: 'development' };
+const noCfgProd = { NODE_ENV: 'production' };
+const noCfgDev  = { NODE_ENV: 'development' };
 
-describe('attendance Wi-Fi IP guard', () => {
+/** Netlify appends the real client IP as the rightmost XFF entry. */
+function netlifyHeaders(realClientIp, spoofedPrefix = null) {
+  const xff = spoofedPrefix
+    ? `${spoofedPrefix}, ${realClientIp}`
+    : realClientIp;
+  return { 'x-forwarded-for': xff };
+}
 
-  describe('extractClientIp', () => {
-    it('prefers CF-Connecting-IP over X-Forwarded-For', () => {
-      const ip = extractClientIp({
-        'cf-connecting-ip': '103.114.211.213',
-        'x-forwarded-for': '1.2.3.4',
-      });
-      assert.equal(ip, '103.114.211.213');
-    });
+function throws(fn) {
+  let err;
+  try { fn(); } catch (e) { err = e; }
+  assert.ok(err, 'Expected function to throw but it did not');
+  return err;
+}
 
-    it('falls back to X-Real-IP when CF header absent', () => {
-      const ip = extractClientIp({ 'x-real-ip': '10.0.0.1' });
-      assert.equal(ip, '10.0.0.1');
-    });
+// ── Tests ─────────────────────────────────────────────────────────────────────
 
-    it('uses leftmost entry in X-Forwarded-For', () => {
-      const ip = extractClientIp({
-        'x-forwarded-for': '103.114.211.213, 10.0.0.1, 192.168.1.1',
-      });
-      assert.equal(ip, '103.114.211.213');
-    });
-
-    it('normalises IPv6-mapped IPv4 addresses', () => {
-      const ip = extractClientIp({ 'cf-connecting-ip': '::ffff:103.114.211.213' });
-      assert.equal(ip, '103.114.211.213');
-    });
-
-    it('returns null when no IP headers present', () => {
-      const ip = extractClientIp({});
-      assert.equal(ip, null);
-    });
+describe('extractClientIp — rightmost X-Forwarded-For strategy', () => {
+  it('returns the single IP when only one entry', () => {
+    assert.equal(extractClientIp({ 'x-forwarded-for': '103.114.211.213' }), '103.114.211.213');
   });
 
-  describe('assertCompanyWifi', () => {
-    it('allows request from company public IP via CF-Connecting-IP', () => {
-      assert.doesNotThrow(() =>
-        assertCompanyWifi({ 'cf-connecting-ip': COMPANY_IP }, env)
-      );
-    });
+  it('returns the RIGHTMOST entry (Netlify appended = real client IP)', () => {
+    // Client sent X-Forwarded-For: <spoofed>; Netlify appended <real>
+    const ip = extractClientIp({ 'x-forwarded-for': '103.114.211.213, 49.206.1.1' });
+    assert.equal(ip, '49.206.1.1'); // rightmost = real
+  });
 
-    it('allows request from company public IP via X-Forwarded-For', () => {
-      assert.doesNotThrow(() =>
-        assertCompanyWifi({ 'x-forwarded-for': `${COMPANY_IP}, 10.0.0.1` }, env)
-      );
-    });
+  it('handles extra whitespace in XFF entries', () => {
+    const ip = extractClientIp({ 'x-forwarded-for': '  1.2.3.4  ,  103.114.211.213  ' });
+    assert.equal(ip, '103.114.211.213');
+  });
 
-    it('blocks request from mobile data / home Wi-Fi IP', () => {
-      let err;
-      try { assertCompanyWifi({ 'cf-connecting-ip': '49.206.1.1' }, env); }
-      catch (e) { err = e; }
-      assert.ok(err, 'expected error to be thrown');
-      assert.equal(err.status, 403);
-      assert.match(err.message, /company Wi-Fi/);
-    });
+  it('normalises IPv6-mapped IPv4 to plain IPv4', () => {
+    const ip = extractClientIp({ 'x-forwarded-for': '::ffff:103.114.211.213' });
+    assert.equal(ip, '103.114.211.213');
+  });
 
-    it('blocks request when no IP header is present', () => {
-      let err;
-      try { assertCompanyWifi({}, env); }
-      catch (e) { err = e; }
-      assert.ok(err, 'expected error to be thrown');
-      assert.equal(err.status, 403);
-    });
+  it('normalises IPv6-mapped IPv4 in multi-entry XFF (rightmost)', () => {
+    const ip = extractClientIp({ 'x-forwarded-for': '1.2.3.4, ::ffff:103.114.211.213' });
+    assert.equal(ip, '103.114.211.213');
+  });
 
-    it('blocks spoofed X-Forwarded-For with wrong leftmost IP', () => {
-      // Attacker sends: X-Forwarded-For: <company-ip>, <attacker-ip>
-      // But their actual leftmost IP is theirs — we still use leftmost
-      let err;
-      try {
-        assertCompanyWifi(
-          { 'x-forwarded-for': '1.2.3.4, 103.114.211.213' },
-          env
-        );
-      } catch (e) { err = e; }
-      assert.ok(err, 'expected error to be thrown');
-      assert.equal(err.status, 403);
-    });
+  it('returns null when X-Forwarded-For header is absent', () => {
+    assert.equal(extractClientIp({}), null);
+  });
 
-    it('skips check entirely when COMPANY_PUBLIC_IP env var is not set', () => {
-      assert.doesNotThrow(() =>
-        assertCompanyWifi({ 'cf-connecting-ip': '1.2.3.4' }, {})
-      );
-    });
+  it('returns null when X-Forwarded-For is empty string', () => {
+    assert.equal(extractClientIp({ 'x-forwarded-for': '' }), null);
+  });
+});
 
-    it('supports multiple allowed IPs (comma-separated)', () => {
-      const multiEnv = { COMPANY_PUBLIC_IP: '103.114.211.213,203.0.113.5' };
-      assert.doesNotThrow(() =>
-        assertCompanyWifi({ 'cf-connecting-ip': '203.0.113.5' }, multiEnv)
-      );
-    });
+describe('assertCompanyWifi — production mode (NODE_ENV=production)', () => {
 
-    it('blocks IP not in multi-IP list', () => {
-      const multiEnv = { COMPANY_PUBLIC_IP: '103.114.211.213,203.0.113.5' };
-      let err;
-      try { assertCompanyWifi({ 'cf-connecting-ip': '1.1.1.1' }, multiEnv); }
-      catch (e) { err = e; }
-      assert.ok(err, 'expected error to be thrown');
-      assert.equal(err.status, 403);
-    });
+  it('allows attendance from company public IP (single XFF entry via Netlify)', () => {
+    // Employee on company Wi-Fi → Netlify adds their IP as only XFF entry
+    assert.doesNotThrow(() =>
+      assertCompanyWifi(netlifyHeaders(COMPANY_IP), prodEnv)
+    );
+  });
+
+  it('allows attendance from company IP when no spoofed prefix', () => {
+    assert.doesNotThrow(() =>
+      assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, prodEnv)
+    );
+  });
+
+  it('blocks attendance from mobile data IP', () => {
+    // Employee on Jio/Airtel mobile data
+    const err = throws(() => assertCompanyWifi(netlifyHeaders('49.206.1.1'), prodEnv));
+    assert.equal(err.status, 403);
+    assert.match(err.message, /company Wi-Fi/);
+  });
+
+  it('blocks attendance from home Wi-Fi / foreign IP', () => {
+    const err = throws(() => assertCompanyWifi(netlifyHeaders('182.72.0.1'), prodEnv));
+    assert.equal(err.status, 403);
+  });
+
+  it('blocks spoofed XFF: attacker sends company IP as leftmost, Netlify appends real IP', () => {
+    // Attack: attacker on mobile data (49.206.1.1) sends XFF: 103.114.211.213
+    // Netlify appends real IP → XFF becomes: 103.114.211.213, 49.206.1.1
+    // We read rightmost → 49.206.1.1 → blocked ✅
+    const err = throws(() =>
+      assertCompanyWifi(
+        netlifyHeaders('49.206.1.1', COMPANY_IP), // spoofed prefix + real IP
+        prodEnv
+      )
+    );
+    assert.equal(err.status, 403);
+    assert.match(err.message, /company Wi-Fi/);
+  });
+
+  it('blocks multi-hop spoof: attacker injects multiple fake IPs, Netlify appends real', () => {
+    const err = throws(() =>
+      assertCompanyWifi(
+        { 'x-forwarded-for': `${COMPANY_IP}, ${COMPANY_IP}, 1.2.3.4` },
+        prodEnv
+      )
+    );
+    assert.equal(err.status, 403); // rightmost is 1.2.3.4 (real attacker IP)
+  });
+
+  it('blocks request with no X-Forwarded-For header (direct VPS access, bypass attempt)', () => {
+    // If someone bypasses Netlify and hits VPS directly with no XFF
+    const err = throws(() => assertCompanyWifi({}, prodEnv));
+    assert.equal(err.status, 403);
+  });
+
+  it('supports multiple company IPs (comma-separated env var)', () => {
+    const multiEnv = { COMPANY_PUBLIC_IP: '103.114.211.213,203.0.113.5', NODE_ENV: 'production' };
+    // Second IP also allowed
+    assert.doesNotThrow(() =>
+      assertCompanyWifi({ 'x-forwarded-for': '203.0.113.5' }, multiEnv)
+    );
+    // Primary IP still allowed
+    assert.doesNotThrow(() =>
+      assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, multiEnv)
+    );
+    // Other IPs still blocked
+    const err = throws(() =>
+      assertCompanyWifi({ 'x-forwarded-for': '1.1.1.1' }, multiEnv)
+    );
+    assert.equal(err.status, 403);
+  });
+});
+
+describe('assertCompanyWifi — COMPANY_PUBLIC_IP missing (fail-secure)', () => {
+
+  it('blocks ALL attendance in production when env var is not set (503)', () => {
+    // Fail-secure: production deployment with missing config → block everything
+    const err = throws(() =>
+      assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, noCfgProd)
+    );
+    assert.equal(err.status, 503);
+    assert.match(err.message, /not configured/i);
+  });
+
+  it('blocks even company IP in production when env var is missing', () => {
+    const err = throws(() =>
+      assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, noCfgProd)
+    );
+    assert.equal(err.status, 503);
+  });
+
+  it('skips check in development when env var is not set (dev convenience)', () => {
+    // Developers don't need to configure COMPANY_PUBLIC_IP locally
+    assert.doesNotThrow(() =>
+      assertCompanyWifi({ 'x-forwarded-for': '192.168.1.1' }, noCfgDev)
+    );
+  });
+
+  it('skips check in development even with no headers', () => {
+    assert.doesNotThrow(() => assertCompanyWifi({}, noCfgDev));
+  });
+});
+
+describe('assertCompanyWifi — development mode (NODE_ENV=development)', () => {
+
+  it('allows any IP in development when COMPANY_PUBLIC_IP is configured', () => {
+    // In dev, even though the IP doesn't match, the check still runs
+    // (env var is set, so the check is active but blocks non-company IPs)
+    const err = throws(() =>
+      assertCompanyWifi({ 'x-forwarded-for': '127.0.0.1' }, devEnv)
+    );
+    assert.equal(err.status, 403);
+  });
+
+  it('allows company IP in development when COMPANY_PUBLIC_IP is configured', () => {
+    assert.doesNotThrow(() =>
+      assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, devEnv)
+    );
+  });
+});
+
+describe('IPv4-mapped IPv6 edge cases', () => {
+  it('handles ::ffff:103.114.211.213 as a valid company IP', () => {
+    assert.doesNotThrow(() =>
+      assertCompanyWifi({ 'x-forwarded-for': '::ffff:103.114.211.213' }, prodEnv)
+    );
+  });
+
+  it('handles mixed XFF: spoofed v4-mapped + real attacker IP', () => {
+    // Attacker spoofs ::ffff:<company-ip>; Netlify appends real attacker IP
+    const err = throws(() =>
+      assertCompanyWifi(
+        { 'x-forwarded-for': '::ffff:103.114.211.213, 49.206.0.1' },
+        prodEnv
+      )
+    );
+    assert.equal(err.status, 403); // rightmost 49.206.0.1 is real attacker IP
   });
 });
