@@ -205,8 +205,8 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                           <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
-                        <td><span className="ess-approved-tick">✅ {l.tl_reviewer?.full_name || ''}</span></td>
-                        <td><span className="ess-approved-tick">✅ {l.hr_reviewer?.full_name || ''}</span></td>
+                        <td>{l.tl_reviewed_at ? <span className="ess-approved-tick">✅ {l.tl_reviewer?.full_name || 'TL'}</span> : <span style={{ color: '#f59e0b', fontSize: 11 }}>⏳ Waiting TL</span>}</td>
+                        <td>{l.hr_reviewed_at ? <span className="ess-approved-tick">✅ {l.hr_reviewer?.full_name || 'HR'}</span> : <span style={{ color: '#3b82f6', fontSize: 11 }}>⏳ Waiting HR</span>}</td>
                         <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'leave', item: l })}>Decide →</button></td>
                       </tr>
                     ))}

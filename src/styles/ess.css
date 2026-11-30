@@ -46,7 +46,11 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  height: 60px;
+  padding-left: max(24px, env(safe-area-inset-left));
+  padding-right: max(24px, env(safe-area-inset-right));
+  padding-top: env(safe-area-inset-top, 0px);
+  min-height: 60px;
+  box-sizing: border-box;
   background: linear-gradient(135deg, var(--ess-brand-start) 0%, var(--ess-brand-mid) 55%, var(--ess-brand-end) 100%);
   color: #fff;
   position: sticky;
@@ -904,29 +908,43 @@
 
   /* Topbar mobile */
   .ess-topbar {
-    height: 54px !important;
-    padding: 0 10px !important;
+    height: auto !important;
+    min-height: 52px !important;
+    padding: 6px 10px !important;
+    padding-left: max(10px, env(safe-area-inset-left)) !important;
+    padding-right: max(10px, env(safe-area-inset-right)) !important;
+    padding-top: max(6px, env(safe-area-inset-top)) !important;
     gap: 6px !important;
+    box-sizing: border-box !important;
+    align-items: center !important;
   }
   .ess-topbar-brand {
     flex-shrink: 0;
-    gap: 8px !important;
+    gap: 6px !important;
   }
   .ess-topbar-brand img {
     height: 24px !important;
     width: auto !important;
-    max-width: 100px !important;
+    max-width: 95px !important;
     object-fit: contain !important;
   }
   .ess-topbar-right {
-    gap: 5px !important;
-    flex-shrink: 1;
+    gap: 6px !important;
+    flex-shrink: 0;
     min-width: 0;
     justify-content: flex-end;
+    align-items: center !important;
+  }
+  .ess-checkin-btn {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
   }
   .ess-topbar-name {
     font-size: 11px !important;
-    max-width: 70px;
+    max-width: 65px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -940,7 +958,7 @@
     flex-shrink: 0;
   }
   .ess-signout-btn {
-    padding: 4px 7px !important;
+    padding: 4px 8px !important;
     font-size: 11px !important;
     white-space: nowrap;
     flex-shrink: 0;
@@ -948,13 +966,18 @@
 
   /* Tabs mobile */
   .ess-tabs, .ess-subtabs {
-    gap: 4px;
+    gap: 6px;
     margin-bottom: 16px;
-    padding-bottom: 2px;
+    padding-bottom: 4px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    flex-wrap: nowrap;
   }
   .ess-tab {
-    padding: 8px 14px;
+    padding: 7px 12px;
     font-size: 12px;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   /* Modals mobile */

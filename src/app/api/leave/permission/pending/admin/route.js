@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 
 export const GET = leaveAdminAuthenticated(async (_req, _ctx, _actor, db) => {
   const records = await db.permission_od_requests.findMany({
-    where: { status: 'PENDING_ADMIN' },
+    where: { status: { in: ['PENDING_TL', 'PENDING_HR', 'PENDING_ADMIN'] } },
     orderBy: { created_at: 'asc' },
     select: {
       id: true, od_type: true, day_type: true, session_type: true,

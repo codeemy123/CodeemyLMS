@@ -15,7 +15,7 @@ export const POST = leaveAuthenticated(async (request, { params }, actor, db) =>
 
   const leave = await db.leave_applications.findUnique({ where: { id }, select: { id: true, status: true } });
   if (!leave) throw new ApiError(404, 'Leave not found.');
-  if (leave.status !== 'PENDING_HR') throw new ApiError(409, 'Leave is not pending HR review.');
+  if (!['PENDING_TL', 'PENDING_HR'].includes(leave.status)) throw new ApiError(409, 'Leave is not pending review.');
 
   const updated = await db.leave_applications.update({
     where: { id },

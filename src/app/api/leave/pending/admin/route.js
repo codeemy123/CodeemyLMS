@@ -5,8 +5,8 @@ export const runtime = 'nodejs';
 
 export const GET = leaveAdminAuthenticated(async (_req, _ctx, _actor, db) => {
   const leaves = await db.leave_applications.findMany({
-    where: { status: 'PENDING_ADMIN' },
-    orderBy: { hr_reviewed_at: 'asc' },
+    where: { status: { in: ['PENDING_TL', 'PENDING_HR', 'PENDING_ADMIN'] } },
+    orderBy: { created_at: 'asc' },
     select: {
       id: true, leave_type: true, from_date: true, to_date: true,
       subject: true, reason: true, document_url: true, status: true, created_at: true,

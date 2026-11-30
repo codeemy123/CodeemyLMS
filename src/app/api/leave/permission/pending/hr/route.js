@@ -10,7 +10,7 @@ export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
   if (!isHR && !isManager) throw new ApiError(403, 'HR access required.');
 
   const records = await db.permission_od_requests.findMany({
-    where: { status: 'PENDING_HR' },
+    where: { status: { in: ['PENDING_TL', 'PENDING_HR'] } },
     orderBy: { created_at: 'asc' },
     select: {
       id: true, od_type: true, day_type: true, session_type: true,

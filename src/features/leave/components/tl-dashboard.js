@@ -1,11 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { Clock, CheckCircle2, LogOut } from 'lucide-react';
-
-const STATUS_LABELS = {
-  PENDING_TL: 'Waiting for TL', PENDING_HR: 'Approved by TL → HR',
-  PENDING_ADMIN: 'Approved by HR → Admin', APPROVED: 'Approved', REJECTED: 'Rejected',
-};
+import { CheckCircle2, MapPin, Calendar, Clock, ShieldCheck, UserCheck } from 'lucide-react';
+import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -16,22 +12,11 @@ function StatusBadge({ status }) {
     REJECTED:      { label: '❌ Rejected',   color: '#ef4444', bg: '#fee2e2' },
   };
   const s = MAP[status] || { label: status, color: '#6b7280', bg: '#f3f4f6' };
-  return <span style={{ background: s.bg, color: s.color, padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>{s.label}</span>;
-}
-
-function fmt(d) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
-function fmtDateTime(d) {
-  if (!d) return '—';
-  const dt = new Date(d);
-  if (isNaN(dt.getTime())) return '—';
-  return dt.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return (
+    <span style={{ background: s.bg, color: s.color, padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700 }}>
+      {s.label}
+    </span>
+  );
 }
 
 /* ─── Generic Action Modal (works for Leave, Permission/OD, Attendance) ─── */
@@ -46,7 +31,8 @@ function ActionModal({ title, details, apiUrl, onClose, onDone }) {
     setBusy(true); setError('');
     try {
       const res = await fetch(apiUrl, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, note }),
       });
       const data = await res.json();
@@ -80,7 +66,9 @@ function ActionModal({ title, details, apiUrl, onClose, onDone }) {
           {error && <p className="ess-error" style={{ marginTop: 8 }}>{error}</p>}
           <div className="ess-form-actions" style={{ marginTop: 14 }}>
             <button type="button" className="ess-btn secondary" onClick={onClose}>Cancel</button>
-            <button type="button" className="ess-btn primary" onClick={submit} disabled={busy || !action}>{busy ? 'Saving…' : 'Submit Review'}</button>
+            <button type="button" className="ess-btn primary" onClick={submit} disabled={busy || !action}>
+              {busy ? 'Saving…' : 'Submit Review'}
+            </button>
           </div>
         </div>
       </div>
@@ -110,7 +98,7 @@ function TeamPieChart({ records }) {
     return s;
   });
   return (
-    <div className="ess-pie-wrap">
+    <div className="ess-pie-wrap" style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
       <svg width={160} height={160} viewBox="0 0 160 160" style={{ transform: 'rotate(-90deg)' }}>
         {slices.map((s, i) => (
           <circle key={i} cx={cx} cy={cy} r={r} fill="none"
@@ -122,7 +110,8 @@ function TeamPieChart({ records }) {
       <div className="ess-pie-legend">
         {data.map(d => (
           <div key={d.label} className="ess-pie-legend-item">
-            <span style={{ background: d.color }} />{d.label} ({d.value})
+            <span style={{ background: d.color, width: 12, height: 12, borderRadius: 3, display: 'inline-block', marginRight: 6 }} />
+            <strong>{d.label}:</strong> {d.value} ({total > 0 ? Math.round((d.value / total) * 100) : 0}%)
           </div>
         ))}
       </div>
@@ -133,10 +122,14 @@ function TeamPieChart({ records }) {
 /* ─── TL Dashboard ─── */
 export default function TLDashboard({ actor }) {
   const [tab, setTab] = useState('leave');
+  const [mySubTab, setMySubTab] = useState('leaves');
   const [leaves, setLeaves] = useState([]);
   const [permRecords, setPermRecords] = useState([]);
   const [attRecords, setAttRecords] = useState([]);
   const [musterRecords, setMusterRecords] = useState([]);
+  const [myLeaves, setMyLeaves] = useState([]);
+  const [myPerms, setMyPerms] = useState([]);
+  const [myAtt, setMyAtt] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null); // { type, item }
 
@@ -146,18 +139,22 @@ export default function TLDashboard({ actor }) {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [lr, pr, ar, mr] = await Promise.all([
+      const [lr, pr, ar, mr, myL, myP, myA] = await Promise.all([
         fetch('/api/leave/pending/tl', { cache: 'no-store' }).then(r => r.ok ? r.json() : { leaves: [] }),
         fetch('/api/leave/permission/pending/tl', { cache: 'no-store' }).then(r => r.ok ? r.json() : { records: [] }),
         fetch('/api/leave/attendance/pending/tl', { cache: 'no-store' }).then(r => r.ok ? r.json() : { records: [] }),
         fetch(`/api/leave/attendance/muster?month=${thisMonth}`, { cache: 'no-store' }).then(r => r.ok ? r.json() : { muster: [] }),
+        fetch('/api/leave/my', { cache: 'no-store' }).then(r => r.ok ? r.json() : { leaves: [] }),
+        fetch('/api/leave/permission/my', { cache: 'no-store' }).then(r => r.ok ? r.json() : { records: [] }),
+        fetch('/api/leave/attendance/my', { cache: 'no-store' }).then(r => r.ok ? r.json() : { records: [] }),
       ]);
       setLeaves(lr.leaves || []);
       setPermRecords(pr.records || []);
       setAttRecords(ar.records || []);
-      // Flatten muster for pie chart
-      const allDays = (mr.muster || []).flatMap(m => m.days || []);
-      setMusterRecords(allDays);
+      setMusterRecords((mr.muster || []).flatMap(m => m.days || []));
+      setMyLeaves(myL.leaves || []);
+      setMyPerms(myP.records || []);
+      setMyAtt(myA.records || []);
     } finally { setLoading(false); }
   }, [thisMonth]);
 
@@ -184,6 +181,15 @@ export default function TLDashboard({ actor }) {
           />
         </div>
         <div className="ess-topbar-right">
+          <button
+            type="button"
+            className="ess-checkin-btn"
+            onClick={() => setModal({ type: 'apply-att' })}
+            title="Mark Attendance Check-In"
+          >
+            <MapPin size={13} />
+            <span>Check In</span>
+          </button>
           <span className="ess-topbar-name">{actor.full_name}</span>
           <span className="ess-topbar-role">Team Leader</span>
           <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
@@ -191,7 +197,32 @@ export default function TLDashboard({ actor }) {
       </header>
 
       <div className="ess-dashboard-content">
-        <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: '0 0 20px' }}>Team Approval Dashboard</h1>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
+          <div>
+            <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: '0 0 4px' }}>Team Approval Dashboard</h1>
+            <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
+              Department: <strong>{actor.department || 'All'}</strong> &bull; Team: <strong>{actor.team_name || actor.phone || 'General'}</strong>
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="ess-btn primary sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
+              onClick={() => setModal({ type: 'apply-leave' })}
+            >
+              <Calendar size={14} /> + Apply Leave
+            </button>
+            <button
+              type="button"
+              className="ess-btn secondary sm"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}
+              onClick={() => setModal({ type: 'apply-perm' })}
+            >
+              <Clock size={14} /> + Perm / OD
+            </button>
+          </div>
+        </div>
 
         {/* Tabs */}
         <div className="ess-tabs">
@@ -204,6 +235,12 @@ export default function TLDashboard({ actor }) {
           <button className={`ess-tab ${tab === 'att' ? 'active' : ''}`} onClick={() => setTab('att')}>
             Attendance {attRecords.length > 0 && <span style={{ background: '#8b5cf6', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{attRecords.length}</span>}
           </button>
+          <button className={`ess-tab ${tab === 'overview' ? 'active' : ''}`} onClick={() => setTab('overview')}>
+            Attendance Overview
+          </button>
+          <button className={`ess-tab ${tab === 'my' ? 'active' : ''}`} onClick={() => setTab('my')}>
+            My Requests {myLeaves.length > 0 && <span style={{ background: '#6366f1', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{myLeaves.length}</span>}
+          </button>
         </div>
 
         {loading ? <div className="ess-loading">Loading…</div> : (
@@ -211,7 +248,7 @@ export default function TLDashboard({ actor }) {
             {/* Leave Tab */}
             {tab === 'leave' && (
               leaves.length === 0 ? (
-                <div className="ess-empty"><CheckCircle2 size={40} color="#10b981" /><p>No pending leave requests.</p></div>
+                <div className="ess-empty"><CheckCircle2 size={40} color="#10b981" /><p>No pending leave requests from your team.</p></div>
               ) : (
                 <div className="ess-table-wrap">
                   <table className="ess-table">
@@ -221,7 +258,7 @@ export default function TLDashboard({ actor }) {
                     <tbody>
                       {leaves.map(l => (
                         <tr key={l.id}>
-                          <td><strong>{l.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{l.employee?.department}</div></td>
+                          <td><strong>{l.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{l.employee?.department || '—'}</div></td>
                           <td><span className="ess-type-chip">{l.leave_type}</span></td>
                           <td>{l.subject}</td>
                           <td style={{ whiteSpace: 'nowrap' }}>
@@ -251,7 +288,7 @@ export default function TLDashboard({ actor }) {
                     <tbody>
                       {permRecords.map(r => (
                         <tr key={r.id}>
-                          <td><strong>{r.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{r.employee?.department}</div></td>
+                          <td><strong>{r.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{r.employee?.department || '—'}</div></td>
                           <td><span className="ess-type-chip od">{r.od_type === 'ON_DUTY' ? 'OD' : 'Perm'}</span></td>
                           <td>{r.day_type}</td>
                           <td>{fmt(r.from_date)}</td>
@@ -282,7 +319,7 @@ export default function TLDashboard({ actor }) {
                     <tbody>
                       {attRecords.map(r => (
                         <tr key={r.id}>
-                          <td><strong>{r.employee?.full_name}</strong></td>
+                          <td><strong>{r.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{r.employee?.department || '—'}</div></td>
                           <td>{fmt(r.att_date)}</td>
                           <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                           <td>{r.shift}</td>
@@ -298,11 +335,122 @@ export default function TLDashboard({ actor }) {
                 </div>
               )
             )}
+
+            {/* Attendance Overview Pie Chart */}
+            {tab === 'overview' && (
+              <div>
+                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 14 }}>
+                  Team Monthly Attendance Overview — {thisMonth}
+                </h3>
+                <div className="ess-chart-card" style={{ maxWidth: 520, background: '#fff', padding: 20, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,.04)' }}>
+                  <TeamPieChart records={musterRecords} />
+                </div>
+              </div>
+            )}
+
+            {/* My Requests (TL's own applications, reviewed by Admin) */}
+            {tab === 'my' && (
+              <div>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+                  <button className={`ess-btn ${mySubTab === 'leaves' ? 'primary' : 'secondary'} sm`} onClick={() => setMySubTab('leaves')}>
+                    My Leaves ({myLeaves.length})
+                  </button>
+                  <button className={`ess-btn ${mySubTab === 'perms' ? 'primary' : 'secondary'} sm`} onClick={() => setMySubTab('perms')}>
+                    My Perm/OD ({myPerms.length})
+                  </button>
+                  <button className={`ess-btn ${mySubTab === 'att' ? 'primary' : 'secondary'} sm`} onClick={() => setMySubTab('att')}>
+                    My Attendance ({myAtt.length})
+                  </button>
+                </div>
+
+                <div style={{ background: '#f8fafc', padding: 10, borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: 14, fontSize: 12, color: '#475569' }}>
+                  <ShieldCheck size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4, color: '#6366f1' }} />
+                  As a Team Leader, your requests are submitted directly for <strong>Admin Approval</strong>.
+                </div>
+
+                {mySubTab === 'leaves' && (
+                  myLeaves.length === 0 ? (
+                    <div className="ess-empty">No personal leaves applied yet. Click &quot;+ Apply Leave&quot; above to apply.</div>
+                  ) : (
+                    <div className="ess-table-wrap">
+                      <table className="ess-table">
+                        <thead><tr>
+                          <th>Applied At</th><th>Leave Type</th><th>Dates</th><th>Subject</th><th>Status</th>
+                        </tr></thead>
+                        <tbody>
+                          {myLeaves.map(l => (
+                            <tr key={l.id}>
+                              <td>{fmtDateTime(l.created_at)}</td>
+                              <td><span className="ess-type-chip">{l.leave_type}</span></td>
+                              <td>{fmt(l.from_date)} → {fmt(l.to_date)}</td>
+                              <td>{l.subject}</td>
+                              <td><StatusBadge status={l.status} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
+                )}
+
+                {mySubTab === 'perms' && (
+                  myPerms.length === 0 ? (
+                    <div className="ess-empty">No personal permission requests yet. Click &quot;+ Perm / OD&quot; above to apply.</div>
+                  ) : (
+                    <div className="ess-table-wrap">
+                      <table className="ess-table">
+                        <thead><tr>
+                          <th>Applied At</th><th>Type</th><th>Day Type</th><th>Dates</th><th>Reason</th><th>Status</th>
+                        </tr></thead>
+                        <tbody>
+                          {myPerms.map(p => (
+                            <tr key={p.id}>
+                              <td>{fmtDateTime(p.created_at)}</td>
+                              <td><span className="ess-type-chip od">{p.od_type}</span></td>
+                              <td>{p.day_type}</td>
+                              <td>{fmt(p.from_date)} → {fmt(p.to_date)}</td>
+                              <td>{p.reason}</td>
+                              <td><StatusBadge status={p.status} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
+                )}
+
+                {mySubTab === 'att' && (
+                  myAtt.length === 0 ? (
+                    <div className="ess-empty">No personal attendance check-ins yet. Click &quot;📍 Check In&quot; above to check in.</div>
+                  ) : (
+                    <div className="ess-table-wrap">
+                      <table className="ess-table">
+                        <thead><tr>
+                          <th>Date</th><th>Shift</th><th>Shift In</th><th>Shift Out</th><th>Att Status</th><th>Approval Status</th>
+                        </tr></thead>
+                        <tbody>
+                          {myAtt.map(a => (
+                            <tr key={a.id}>
+                              <td>{fmt(a.att_date)}</td>
+                              <td>{a.shift}</td>
+                              <td>{a.shift_in || '—'}</td>
+                              <td>{a.shift_out || '—'}</td>
+                              <td><span className={`ess-att-chip ${a.att_status?.toLowerCase()}`}>{a.att_status}</span></td>
+                              <td><StatusBadge status={a.status} /></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {/* Modals */}
+      {/* Review Modals for Team Members */}
       {modal?.type === 'leave' && (
         <ActionModal
           title={`Review Leave — ${modal.item.employee?.full_name}`}
@@ -351,6 +499,17 @@ export default function TLDashboard({ actor }) {
           onClose={() => setModal(null)}
           onDone={() => { setModal(null); load(); }}
         />
+      )}
+
+      {/* TL Self-Service Modals */}
+      {modal?.type === 'apply-leave' && (
+        <ApplyLeaveForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
+      )}
+      {modal?.type === 'apply-perm' && (
+        <ApplyPermissionForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
+      )}
+      {modal?.type === 'apply-att' && (
+        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
       )}
     </div>
   );

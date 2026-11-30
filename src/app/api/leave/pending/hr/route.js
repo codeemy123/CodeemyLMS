@@ -1,4 +1,4 @@
-// GET /api/leave/pending/hr — HR sees TL-approved leaves
+// GET /api/leave/pending/hr — HR sees pending employee leaves
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { ApiError } from '@/lib/server/api';
 import { HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
@@ -8,8 +8,8 @@ export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
   if (![...HR_ROLES, ...MANAGER_ROLES].includes(actor.emp_role))
     throw new ApiError(403, 'Only HR can view this.');
   const leaves = await db.leave_applications.findMany({
-    where: { status: 'PENDING_HR' },
-    orderBy: { tl_reviewed_at: 'asc' },
+    where: { status: { in: ['PENDING_TL', 'PENDING_HR'] } },
+    orderBy: { created_at: 'asc' },
     select: {
       id: true, leave_type: true, from_date: true, to_date: true,
       subject: true, reason: true, document_url: true, status: true, created_at: true,
