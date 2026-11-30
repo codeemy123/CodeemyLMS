@@ -67,9 +67,10 @@ jobs:
           cat << 'EOF' > ~/.ssh/config
           Host *
             StrictHostKeyChecking accept-new
-            ServerAliveInterval 30
-            ServerAliveCountMax 5
-            ConnectTimeout 30
+            TCPKeepAlive yes
+            ServerAliveInterval 60
+            ServerAliveCountMax 120
+            ConnectTimeout 60
           EOF
           chmod 600 ~/.ssh/config 2>/dev/null || true
 
@@ -80,12 +81,16 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
-          set -e
-
+          set +e
           output=$(ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
             'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\LMS\Backend\Deployments\scripts\prepare-release.ps1"' 2>&1)
-
+          ssh_exit=$?
           echo "$output"
+
+          if [ $ssh_exit -ne 0 ]; then
+            echo "SSH command exited with code $ssh_exit."
+            exit $ssh_exit
+          fi
 
           release_id=$(echo "$output" | sed -n 's/^Release ID: //p' | tail -n 1)
 
