@@ -81,18 +81,17 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
-          set +e
-          output=$(ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\LMS\Backend\Deployments\scripts\prepare-release.ps1"' 2>&1)
-          ssh_exit=$?
-          echo "$output"
+          set -o pipefail
+          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\LMS\Backend\Deployments\scripts\prepare-release.ps1"' 2>&1 | tee prepare_output.txt
+          ssh_exit=${PIPESTATUS[0]}
 
           if [ $ssh_exit -ne 0 ]; then
             echo "SSH command exited with code $ssh_exit."
             exit $ssh_exit
           fi
 
-          release_id=$(echo "$output" | sed -n 's/^Release ID: //p' | tail -n 1)
+          release_id=$(sed -n 's/^Release ID: //p' prepare_output.txt | tail -n 1)
 
           if [[ ! "$release_id" =~ ^[0-9]{8}-[0-9]{6}$ ]]; then
             echo "Could not identify the release ID."
