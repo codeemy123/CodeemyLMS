@@ -10,7 +10,7 @@ const VALID_SHIFTS = ['GENERAL', 'MORNING', 'EVENING', 'NIGHT'];
 
 export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   assertOrigin(request);
-  await assertCompanyWifi(request); // 🔒 Must be on company Wi-Fi to mark attendance
+  await assertCompanyWifi(request, process.env, { actor, db }); // 🔒 Must be on company Wi-Fi to mark attendance
   const body = await jsonBody(request);
   const {
     att_date, week_off, shift,
