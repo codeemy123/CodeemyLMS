@@ -10,7 +10,7 @@ const VALID_SHIFTS = ['GENERAL', 'MORNING', 'EVENING', 'NIGHT'];
 
 export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   assertOrigin(request);
-  await assertCompanyWifi(request, process.env, { actor, db }); // 🔒 Must be on company Wi-Fi to mark attendance
+  // Company Wi-Fi restriction removed per user request: check-in is allowed from all mobile data & Wi-Fi networks
   const body = await jsonBody(request);
   const {
     att_date, week_off, shift,
