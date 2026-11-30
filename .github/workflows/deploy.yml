@@ -61,7 +61,17 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          for i in 1 2 3 4 5; do
+            ssh-keyscan -trsa,ed25519 -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null && break || sleep 3
+          done
+          cat << 'EOF' > ~/.ssh/config
+          Host *
+            StrictHostKeyChecking accept-new
+            ServerAliveInterval 30
+            ServerAliveCountMax 5
+            ConnectTimeout 30
+          EOF
+          chmod 600 ~/.ssh/config 2>/dev/null || true
 
       - name: Prepare production release
         id: release
