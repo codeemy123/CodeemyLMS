@@ -4,6 +4,7 @@ import { getPrisma } from '@/lib/prisma';
 import { requireLeaveOrLmsAdmin } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { ALL_VALID_LEAVE_ROLES, TL_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
+import { canTLReviewEmployee } from '@/lib/server/tl-matching';
 export const runtime = 'nodejs';
 
 export async function POST(request, context) {
@@ -20,7 +21,17 @@ export async function POST(request, context) {
     const db = getPrisma();
     const record = await db.permission_od_requests.findUnique({
       where: { id },
-      include: { employee: { select: { team_leader_id: true } } },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            team_leader_id: true,
+            department: true,
+            phone: true,
+            emp_role: true,
+          },
+        },
+      },
     });
     if (!record) throw new ApiError(404, 'Permission/OD request not found.');
 
@@ -29,9 +40,9 @@ export async function POST(request, context) {
     const isManager = MANAGER_ROLES.includes(actor.emp_role);
 
     let updateData;
-    if (record.status === 'PENDING_TL' && (isTL || isManager)) {
-      if (isTL && !isManager && record.employee?.team_leader_id !== actor.id) {
-        throw new ApiError(403, 'This employee is not in your team.');
+    if (record.status === 'PENDING_TL' && (isTL || isHR || isManager)) {
+      if (!canTLReviewEmployee(actor, record.employee)) {
+        throw new ApiError(403, 'You are not authorized to review this employee’s request.');
       }
       updateData = {
         tl_action: action,

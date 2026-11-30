@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { initialEmployeeRequestStatus } from '../src/lib/server/leave-workflow.js';
+import { buildTLEmployeeFilter, canTLReviewEmployee } from '../src/lib/server/tl-matching.js';
 
 const root = process.cwd();
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
@@ -34,5 +35,112 @@ test('all employee request APIs use the role-aware initial approval status', () 
     'src/app/api/leave/attendance/apply/route.js',
   ]) {
     assert.match(read(relativePath), /initialEmployeeRequestStatus\(actor\.emp_role\)/, relativePath);
+  }
+});
+
+test('buildTLEmployeeFilter creates appropriate scope for various TL roles', () => {
+  // 1. Admin/Manager global scope
+  const adminFilter = buildTLEmployeeFilter({ id: 'admin-1', emp_role: 'ADMIN' });
+  assert.deepEqual(adminFilter, { id: { not: 'admin-1' } });
+
+  // 2. General TL without department or team restriction
+  const generalTLFilter = buildTLEmployeeFilter({ id: 'tl-gen', emp_role: 'TEAM_LEADER' });
+  assert.deepEqual(generalTLFilter, { id: { not: 'tl-gen' } });
+
+  // 3. Marketing TL
+  const mktTLFilter = buildTLEmployeeFilter({ id: 'tl-mkt', emp_role: 'TL_MARKETING' });
+  assert.equal(mktFilterHasDept(mktTLFilter, 'Marketing'), true);
+
+  // 4. Sales TL
+  const salesTLFilter = buildTLEmployeeFilter({ id: 'tl-sales', emp_role: 'TL_SALES' });
+  assert.equal(mktFilterHasDept(salesTLFilter, 'Sales'), true);
+
+  // 5. Team-assigned TL (e.g. Phoenix)
+  const phoenixFilter = buildTLEmployeeFilter({ id: 'tl-phx', emp_role: 'TEAM_LEADER', phone: 'Phoenix' });
+  assert.equal(mktFilterHasPhone(phoenixFilter, 'Phoenix'), true);
+});
+
+function mktFilterHasDept(filter, deptName) {
+  if (!filter.OR) return false;
+  return filter.OR.some(c => c.department?.equals?.toLowerCase() === deptName.toLowerCase());
+}
+
+function mktFilterHasPhone(filter, phoneVal) {
+  if (!filter.OR) return false;
+  return filter.OR.some(c => c.phone?.equals?.toLowerCase() === phoneVal.toLowerCase());
+}
+
+test('canTLReviewEmployee correctly authorizes TLs, Teams, and Departments', () => {
+  const marketingIntern = {
+    id: 'emp-tester',
+    full_name: 'Tester',
+    department: 'Marketing',
+    phone: 'Marketing',
+    emp_role: 'TRAINING_INTERN',
+    team_leader_id: null,
+  };
+
+  const salesIntern = {
+    id: 'emp-sales-1',
+    full_name: 'Abdul',
+    department: 'Sales',
+    phone: 'None',
+    emp_role: 'BDA_INTERN',
+    team_leader_id: null,
+  };
+
+  const phoenixMember = {
+    id: 'emp-phx-1',
+    full_name: 'John',
+    department: 'Operations',
+    phone: 'Phoenix',
+    emp_role: 'EMPLOYEE',
+    team_leader_id: null,
+  };
+
+  // TL testers
+  const marketingTL = { id: 'tl-mkt', emp_role: 'TL_MARKETING', department: 'Marketing' };
+  const salesTL = { id: 'tl-sales', emp_role: 'TL_SALES', department: 'Sales' };
+  const generalTL = { id: 'tl-tester11', emp_role: 'TEAM_LEADER' };
+  const phoenixTL = { id: 'tl-phx', emp_role: 'TEAM_LEADER', phone: 'Phoenix' };
+  const adminActor = { id: 'admin-1', emp_role: 'ADMIN' };
+  const hrActor = { id: 'hr-1', emp_role: 'HR' };
+
+  // Marketing Intern can be reviewed by:
+  assert.equal(canTLReviewEmployee(marketingTL, marketingIntern), true, 'Marketing TL reviews Marketing intern');
+  assert.equal(canTLReviewEmployee(generalTL, marketingIntern), true, 'General TL reviews Marketing intern');
+  assert.equal(canTLReviewEmployee(adminActor, marketingIntern), true, 'Admin reviews Marketing intern');
+  assert.equal(canTLReviewEmployee(hrActor, marketingIntern), true, 'HR reviews Marketing intern');
+  assert.equal(canTLReviewEmployee(salesTL, marketingIntern), false, 'Sales TL cannot review Marketing intern');
+
+  // Sales Intern can be reviewed by:
+  assert.equal(canTLReviewEmployee(salesTL, salesIntern), true, 'Sales TL reviews Sales intern');
+  assert.equal(canTLReviewEmployee(generalTL, salesIntern), true, 'General TL reviews Sales intern');
+  assert.equal(canTLReviewEmployee(marketingTL, salesIntern), false, 'Marketing TL cannot review Sales intern');
+
+  // Phoenix Member can be reviewed by:
+  assert.equal(canTLReviewEmployee(phoenixTL, phoenixMember), true, 'Phoenix TL reviews Phoenix member');
+  assert.equal(canTLReviewEmployee(generalTL, phoenixMember), true, 'General TL reviews Phoenix member');
+
+  // Self review is always blocked:
+  assert.equal(canTLReviewEmployee(marketingIntern, marketingIntern), false, 'Cannot review own leave');
+});
+
+test('all TL pending routes use buildTLEmployeeFilter and action routes use canTLReviewEmployee', () => {
+  for (const relativePath of [
+    'src/app/api/leave/pending/tl/route.js',
+    'src/app/api/leave/permission/pending/tl/route.js',
+    'src/app/api/leave/attendance/pending/tl/route.js',
+    'src/app/api/leave/attendance/muster/route.js',
+  ]) {
+    assert.match(read(relativePath), /buildTLEmployeeFilter/, relativePath);
+  }
+
+  for (const relativePath of [
+    'src/app/api/leave/[id]/tl-action/route.js',
+    'src/app/api/leave/permission/[id]/action/route.js',
+    'src/app/api/leave/attendance/[id]/action/route.js',
+  ]) {
+    assert.match(read(relativePath), /canTLReviewEmployee/, relativePath);
   }
 });

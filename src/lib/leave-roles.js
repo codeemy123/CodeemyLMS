@@ -43,6 +43,7 @@ export const ALL_VALID_LEAVE_ROLES = [
 
 export const TL_ROLES = [
   'TEAM_LEADER',
+  'HR_TL',
   ...LEAVE_ROLES.filter((r) => r.tier === 'TL').map((r) => r.value),
 ];
 

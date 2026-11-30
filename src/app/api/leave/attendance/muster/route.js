@@ -2,6 +2,7 @@
 // ?month=YYYY-MM  &employeeId=UUID (optional, for TL/HR/Admin to view specific employee)
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { TL_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
+import { buildTLEmployeeFilter } from '@/lib/server/tl-matching';
 export const runtime = 'nodejs';
 
 export const GET = leaveAuthenticated(async (request, _ctx, actor, db) => {
@@ -25,7 +26,10 @@ export const GET = leaveAuthenticated(async (request, _ctx, actor, db) => {
     // TL: their team; HR/Manager: all
     if (TL_ROLES.includes(actor.emp_role) && !MANAGER_ROLES.includes(actor.emp_role)) {
       const teamMembers = await db.employees.findMany({
-        where: { team_leader_id: actor.id, status: 'ACTIVE' },
+        where: {
+          ...buildTLEmployeeFilter(actor),
+          status: 'ACTIVE',
+        },
         select: { id: true },
       });
       employeeIds = [actor.id, ...teamMembers.map(e => e.id)];
