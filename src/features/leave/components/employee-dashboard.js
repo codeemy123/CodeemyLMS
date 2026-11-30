@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import { Menu, X, MapPin } from 'lucide-react';
 import { LEAVE_ROLE_LABELS as ROLE_LABELS } from '@/lib/leave-roles';
 
 /* ─── Status helpers ─── */
@@ -651,16 +652,22 @@ const NAV = [
   },
 ];
 
-function Sidebar({ activePage, onNavigate, onAction, openGroups, toggleGroup }) {
+function Sidebar({ isOpen, onClose, activePage, onNavigate, onAction, openGroups, toggleGroup }) {
   return (
-    <nav className="ess-sidebar">
+    <aside className={`ess-sidebar ${isOpen ? 'open' : ''}`}>
+      <div className="ess-sidebar-header-mobile">
+        <span className="ess-sidebar-brand-name">CodeEmy Portal</span>
+        <button type="button" className="ess-sidebar-close-btn" onClick={onClose} aria-label="Close menu">
+          <X size={18} />
+        </button>
+      </div>
       <div className="ess-sidebar-menu-label">MENU</div>
       {NAV.map(item => {
         if (item.type === 'link') {
           return (
             <button key={item.id}
               className={`ess-nav-item ${activePage === item.id ? 'active' : ''}`}
-              onClick={() => onNavigate(item.id)}>
+              onClick={() => { onNavigate(item.id); onClose?.(); }}>
               <span className="ess-nav-icon">{item.icon}</span>
               <span>{item.label}</span>
               <span className="ess-nav-arrow">›</span>
@@ -680,7 +687,14 @@ function Sidebar({ activePage, onNavigate, onAction, openGroups, toggleGroup }) 
                 {item.children.map(child => (
                   <button key={child.id}
                     className={`ess-nav-subitem ${activePage === child.page ? 'active' : ''}`}
-                    onClick={() => child.action ? onAction(child.action) : onNavigate(child.page)}>
+                    onClick={() => {
+                      if (child.action) {
+                        onAction(child.action);
+                      } else {
+                        onNavigate(child.page);
+                      }
+                      onClose?.();
+                    }}>
                     <span className="ess-nav-subicon">{child.icon}</span>
                     <span>{child.label}</span>
                     <span className="ess-nav-arrow">›</span>
@@ -691,7 +705,7 @@ function Sidebar({ activePage, onNavigate, onAction, openGroups, toggleGroup }) 
           </div>
         );
       })}
-    </nav>
+    </aside>
   );
 }
 
@@ -700,6 +714,7 @@ export default function EmployeeDashboard({ actor }) {
   const [activePage, setActivePage] = useState('dashboard');
   const [openGroups, setOpenGroups] = useState({ request: false, status: false });
   const [modal, setModal] = useState(null); // 'apply-leave' | 'apply-perm' | 'apply-att'
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [leaves, setLeaves] = useState([]);
   const [balance, setBalance] = useState(null);
@@ -746,6 +761,14 @@ export default function EmployeeDashboard({ actor }) {
       {/* Topbar */}
       <header className="ess-topbar">
         <div className="ess-topbar-brand">
+          <button
+            type="button"
+            className="ess-menu-btn"
+            onClick={() => setSidebarOpen(o => !o)}
+            aria-label="Toggle navigation menu"
+          >
+            {sidebarOpen ? <X size={18} /> : <Menu size={18} />}
+          </button>
           <img
             src="/codeemy-logo-light.png"
             onError={(e) => { e.currentTarget.src = '/codeemy-technologies.png'; }}
@@ -754,6 +777,18 @@ export default function EmployeeDashboard({ actor }) {
           />
         </div>
         <div className="ess-topbar-right">
+          <button
+            type="button"
+            className="ess-checkin-btn"
+            onClick={() => {
+              setActivePage('status-att');
+              setModal('apply-att');
+            }}
+            title="Mark Attendance Check-In"
+          >
+            <MapPin size={13} />
+            <span>Check In</span>
+          </button>
           <span className="ess-topbar-name">{actor.full_name}</span>
           <span className="ess-topbar-role">Employee</span>
           <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
@@ -761,8 +796,13 @@ export default function EmployeeDashboard({ actor }) {
       </header>
 
       <div className="ess-body">
+        {sidebarOpen && (
+          <div className="ess-sidebar-overlay" onClick={() => setSidebarOpen(false)} />
+        )}
         {/* Sidebar */}
         <Sidebar
+          isOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
           activePage={activePage}
           onNavigate={onNavigate}
           onAction={onAction}
@@ -772,60 +812,12 @@ export default function EmployeeDashboard({ actor }) {
 
         {/* Main Content */}
         <main className="ess-content">
-          {/* Mobile Quick Navigation Strip */}
-          <div className="ess-mobile-nav">
-            <button
-              type="button"
-              className={`ess-mobile-nav-btn ${activePage === 'dashboard' ? 'active' : ''}`}
-              onClick={() => setActivePage('dashboard')}
-            >
-              ⊞ Dashboard
-            </button>
-            <button
-              type="button"
-              className="ess-mobile-nav-btn action"
-              onClick={() => onAction('apply-leave')}
-            >
-              + Apply Leave
-            </button>
-            <button
-              type="button"
-              className="ess-mobile-nav-btn action"
-              onClick={() => onAction('apply-perm')}
-            >
-              + Perm / OD
-            </button>
-            <button
-              type="button"
-              className="ess-mobile-nav-btn action"
-              onClick={() => onAction('apply-att')}
-            >
-              + Attendance
-            </button>
-            <button
-              type="button"
-              className={`ess-mobile-nav-btn ${activePage === 'status-leave' ? 'active' : ''}`}
-              onClick={() => setActivePage('status-leave')}
-            >
-              Leave Status
-            </button>
-            <button
-              type="button"
-              className={`ess-mobile-nav-btn ${activePage === 'status-perm' ? 'active' : ''}`}
-              onClick={() => setActivePage('status-perm')}
-            >
-              Perm Status
-            </button>
-            <button
-              type="button"
-              className={`ess-mobile-nav-btn ${activePage === 'status-att' ? 'active' : ''}`}
-              onClick={() => setActivePage('status-att')}
-            >
-              Att Status
-            </button>
-          </div>
-
           <div className="ess-breadcrumb">
+            Home › {activePage === 'dashboard' ? 'Dashboard' :
+                    activePage === 'status-leave' ? 'Status › Leave' :
+                    activePage === 'status-perm' ? 'Status › Permission/OD' :
+                    activePage === 'status-att' ? 'Status › Attendance' : activePage}
+          </div>
             Home › {activePage === 'dashboard' ? 'Dashboard' :
                     activePage === 'status-leave' ? 'Status › Leave' :
                     activePage === 'status-perm' ? 'Status › Permission/OD' :

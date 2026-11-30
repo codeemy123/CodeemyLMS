@@ -764,35 +764,55 @@
   box-sizing: border-box;
 }
 
-/* ── Mobile Navigation Bar (Employee ESS) ── */
-.ess-mobile-nav {
+/* ── Hamburger Menu Button ── */
+.ess-menu-btn {
   display: none;
-}
-.ess-mobile-nav-btn {
-  flex-shrink: 0;
-  padding: 8px 14px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 700;
-  border: 1px solid var(--ess-border);
-  background: var(--ess-surface);
-  color: var(--ess-text-primary);
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.2);
+  color: #fff;
+  border-radius: var(--ess-radius-sm);
+  padding: 5px 8px;
   cursor: pointer;
+  align-items: center;
+  justify-content: center;
   transition: all .15s ease;
+  line-height: 1;
+}
+.ess-menu-btn:hover {
+  background: rgba(255,255,255,.24);
+}
+
+/* ── Check-In Button in Topbar (Desktop & Mobile) ── */
+.ess-checkin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255,255,255,.3);
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(16,185,129,.35);
+  transition: all .2s ease;
   white-space: nowrap;
+  letter-spacing: .02em;
   font-family: inherit;
 }
-.ess-mobile-nav-btn.active {
-  background: var(--ess-accent);
-  color: #fff;
-  border-color: var(--ess-accent);
-  box-shadow: 0 2px 8px var(--ess-accent-glow);
+.ess-checkin-btn:hover {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(16,185,129,.45);
 }
-.ess-mobile-nav-btn.action {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-  color: #fff;
-  border: none;
-  box-shadow: 0 2px 8px rgba(79,70,229,.25);
+
+/* ── Mobile Sidebar Drawer Elements ── */
+.ess-sidebar-overlay {
+  display: none;
+}
+.ess-sidebar-header-mobile {
+  display: none;
 }
 
 /* ── Detail Row ── */
@@ -809,8 +829,74 @@
 
 /* ── Responsive ── */
 @media (max-width: 768px) {
-  .ess-sidebar { display: none; }
-  .ess-content { padding: 14px 12px !important; }
+  .ess-menu-btn {
+    display: inline-flex;
+  }
+  .ess-checkin-btn {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
+    border-radius: 12px !important;
+  }
+  .ess-sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 15, 30, 0.65);
+    backdrop-filter: blur(4px);
+    z-index: 1040;
+    animation: ess-fadein .2s ease;
+  }
+  .ess-sidebar-header-mobile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--ess-border);
+  }
+  .ess-sidebar-brand-name {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--ess-text-primary);
+  }
+  .ess-sidebar-close-btn {
+    background: none;
+    border: none;
+    font-size: 18px;
+    color: var(--ess-text-muted);
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+  .ess-sidebar-close-btn:hover {
+    background: #fee2e2;
+    color: #ef4444;
+  }
+  .ess-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 270px;
+    min-width: 270px;
+    max-width: 82vw;
+    background: var(--ess-surface);
+    z-index: 1050;
+    box-shadow: 6px 0 28px rgba(0,0,0,.3);
+    transform: translateX(-100%);
+    transition: transform .25s cubic-bezier(.22,1,.36,1);
+    display: flex !important;
+    padding-top: 0;
+    overflow-y: auto;
+  }
+  .ess-sidebar.open {
+    transform: translateX(0);
+  }
+  .ess-content {
+    padding: 14px 12px !important;
+    width: 100%;
+    min-width: 0;
+  }
   .ess-dashboard-content { padding: 14px 12px !important; }
   .ess-form-row.two-col { flex-direction: column; }
   .ess-stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
@@ -819,27 +905,28 @@
   /* Topbar mobile */
   .ess-topbar {
     height: 54px !important;
-    padding: 0 12px !important;
-    gap: 8px !important;
+    padding: 0 10px !important;
+    gap: 6px !important;
   }
   .ess-topbar-brand {
     flex-shrink: 0;
+    gap: 8px !important;
   }
   .ess-topbar-brand img {
     height: 24px !important;
     width: auto !important;
-    max-width: 105px !important;
+    max-width: 100px !important;
     object-fit: contain !important;
   }
   .ess-topbar-right {
-    gap: 6px !important;
+    gap: 5px !important;
     flex-shrink: 1;
     min-width: 0;
     justify-content: flex-end;
   }
   .ess-topbar-name {
     font-size: 11px !important;
-    max-width: 85px;
+    max-width: 70px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -847,13 +934,13 @@
   }
   .ess-topbar-role {
     font-size: 9px !important;
-    padding: 2px 6px !important;
+    padding: 2px 5px !important;
     letter-spacing: .02em !important;
     white-space: nowrap;
     flex-shrink: 0;
   }
   .ess-signout-btn {
-    padding: 4px 8px !important;
+    padding: 4px 7px !important;
     font-size: 11px !important;
     white-space: nowrap;
     flex-shrink: 0;
@@ -868,21 +955,6 @@
   .ess-tab {
     padding: 8px 14px;
     font-size: 12px;
-  }
-
-  /* Mobile quick nav */
-  .ess-mobile-nav {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 4px 0 14px;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    white-space: nowrap;
-  }
-  .ess-mobile-nav::-webkit-scrollbar {
-    display: none;
   }
 
   /* Modals mobile */
