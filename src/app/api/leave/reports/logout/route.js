@@ -1,7 +1,16 @@
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
-import { getLogoutReportType, validateReportPayload, isWithin24Hours, getTodayISTDate } from '@/lib/server/logout-reports';
+import { getLogoutReportType, validateReportPayload, isWithin24Hours, getTodayISTDate, getTodayISTString } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
+
+function formatCurrentISTTime() {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(new Date());
+}
 
 export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   assertOrigin(request);
@@ -15,6 +24,9 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   const metrics = validateReportPayload(reportType, body);
 
   const todayDate = getTodayISTDate();
+  const todayStr = getTodayISTString();
+  const startOfDay = new Date(`${todayStr}T00:00:00.000Z`);
+  const endOfDay = new Date(`${todayStr}T23:59:59.999Z`);
 
   const existing = await db.daily_logout_reports.findFirst({
     where: {
@@ -23,6 +35,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
     },
   });
 
+  let reportResult;
   if (existing) {
     if (!isWithin24Hours(existing.created_at)) {
       throw new ApiError(403, 'Your 24-hour edit window for today’s logout report has expired.');
@@ -38,26 +51,66 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       },
     });
 
-    return {
+    reportResult = {
       success: true,
       message: 'Daily logout report updated successfully.',
       report: { ...updated, canEdit: true },
     };
+  } else {
+    const created = await db.daily_logout_reports.create({
+      data: {
+        employee_id: actor.id,
+        report_type: reportType,
+        report_date: todayDate,
+        metrics,
+        confirmation: true,
+      },
+    });
+
+    reportResult = {
+      success: true,
+      message: 'Daily logout report submitted successfully.',
+      report: { ...created, canEdit: true },
+    };
   }
 
-  const report = await db.daily_logout_reports.create({
-    data: {
-      employee_id: actor.id,
-      report_type: reportType,
-      report_date: todayDate,
-      metrics,
-      confirmation: true,
-    },
-  });
+  // Auto-record shift_out on today's attendance record
+  try {
+    const todayAtt = await db.employee_attendance.findFirst({
+      where: {
+        employee_id: actor.id,
+        OR: [
+          { att_date: todayDate },
+          { att_date: { gte: startOfDay, lte: endOfDay } },
+        ],
+      },
+    });
+    const nowISTTime = formatCurrentISTTime();
 
-  return {
-    success: true,
-    message: 'Daily logout report submitted successfully.',
-    report: { ...report, canEdit: true },
-  };
+    if (todayAtt && !todayAtt.shift_out) {
+      await db.employee_attendance.update({
+        where: { id: todayAtt.id },
+        data: { shift_out: nowISTTime, status: 'APPROVED', updated_at: new Date() },
+      });
+    } else if (!todayAtt) {
+      await db.employee_attendance.create({
+        data: {
+          employee_id: actor.id,
+          att_date: todayDate,
+          shift: 'GENERAL',
+          shift_in: nowISTTime,
+          shift_out: nowISTTime,
+          att_status: 'PRESENT',
+          reason: 'Daily Logout Attendance',
+          status: 'APPROVED',
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      });
+    }
+  } catch (attErr) {
+    console.error('Failed to auto-update attendance on logout report:', attErr);
+  }
+
+  return reportResult;
 });

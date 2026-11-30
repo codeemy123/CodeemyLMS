@@ -5,6 +5,7 @@ import { LEAVE_ROLE_LABELS as ROLE_LABELS } from '@/lib/leave-roles';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm } from './leave-apply-modals';
 import LogoutReportModal from './logout-report-modal';
 import { SelfLogoutReportsView } from './logout-reports-view';
+import AttendanceTopbarWidget from './attendance-topbar-widget';
 
 /* ─── Status helpers ─── */
 const STATUS_LABELS = {
@@ -537,18 +538,17 @@ export default function EmployeeDashboard({ actor }) {
           />
         </div>
         <div className="ess-topbar-right">
-          <button
-            type="button"
-            className="ess-checkin-btn"
-            onClick={() => {
+          <AttendanceTopbarWidget
+            actor={actor}
+            onCheckInClick={() => {
               setActivePage('status-att');
               setModal('apply-att');
             }}
-            title="Mark Attendance Check-In"
-          >
-            <MapPin size={13} />
-            <span>Check In</span>
-          </button>
+            onRequestReportModal={(reportConfig) => {
+              setReportModal(reportConfig);
+            }}
+            onAttendanceUpdated={loadAll}
+          />
           <span className="ess-topbar-name">{actor.full_name}</span>
           <span className="ess-topbar-role">Employee</span>
           <button className="ess-signout-btn" onClick={signout}>Sign Out</button>

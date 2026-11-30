@@ -811,6 +811,89 @@
   box-shadow: 0 4px 14px rgba(16,185,129,.45);
 }
 
+/* ── Live Working Timer Badge ── */
+.ess-timer-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  white-space: nowrap;
+}
+
+.ess-timer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+  animation: essTimerPulse 1.8s infinite;
+}
+
+@keyframes essTimerPulse {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 6px rgba(52, 211, 153, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+  }
+}
+
+/* ── Check-Out Button in Topbar ── */
+.ess-checkout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(225, 29, 72, 0.35);
+  transition: all .2s ease;
+  white-space: nowrap;
+  letter-spacing: .02em;
+  font-family: inherit;
+}
+.ess-checkout-btn:hover {
+  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.45);
+}
+
+/* ── Checked-Out Badge in Topbar ── */
+.ess-checked-out-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* ── Mobile Sidebar Drawer Elements ── */
 .ess-sidebar-overlay {
   display: none;
@@ -838,6 +921,24 @@
   }
   .ess-checkin-btn {
     padding: 4px 8px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
+    border-radius: 12px !important;
+  }
+  .ess-checkout-btn {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
+    border-radius: 12px !important;
+  }
+  .ess-timer-badge {
+    padding: 3px 8px !important;
+    font-size: 11px !important;
+    gap: 4px !important;
+    border-radius: 12px !important;
+  }
+  .ess-checked-out-badge {
+    padding: 3px 8px !important;
     font-size: 11px !important;
     gap: 4px !important;
     border-radius: 12px !important;

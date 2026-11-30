@@ -9,6 +9,15 @@ export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
   const isManager = MANAGER_ROLES.includes(actor.emp_role);
   if (!isHR && !isManager) throw new ApiError(403, 'HR access required.');
 
+  // Auto-resolve regular check-in attendance records to APPROVED so they do not require manual review
+  await db.employee_attendance.updateMany({
+    where: {
+      status: { in: ['PENDING_TL', 'PENDING_HR'] },
+      att_status: 'PRESENT',
+    },
+    data: { status: 'APPROVED', updated_at: new Date() },
+  }).catch(() => {});
+
   const records = await db.employee_attendance.findMany({
     where: { status: { in: ['PENDING_TL', 'PENDING_HR'] } },
     orderBy: { att_date: 'asc' },

@@ -4,6 +4,7 @@ import { CheckCircle2, MapPin, Calendar, Clock, ShieldCheck, UserCheck } from 'l
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
 import LogoutReportModal from './logout-report-modal';
 import { SelfLogoutReportsView } from './logout-reports-view';
+import AttendanceTopbarWidget from './attendance-topbar-widget';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -202,15 +203,14 @@ export default function TLDashboard({ actor }) {
           />
         </div>
         <div className="ess-topbar-right">
-          <button
-            type="button"
-            className="ess-checkin-btn"
-            onClick={() => setModal({ type: 'apply-att' })}
-            title="Mark Attendance Check-In"
-          >
-            <MapPin size={13} />
-            <span>Check In</span>
-          </button>
+          <AttendanceTopbarWidget
+            actor={actor}
+            onCheckInClick={() => setModal({ type: 'apply-att' })}
+            onRequestReportModal={(reportConfig) => {
+              setReportModal(reportConfig);
+            }}
+            onAttendanceUpdated={load}
+          />
           <span className="ess-topbar-name">{actor.full_name}</span>
           <span className="ess-topbar-role">Team Leader</span>
           <button className="ess-signout-btn" onClick={signout}>Sign Out</button>

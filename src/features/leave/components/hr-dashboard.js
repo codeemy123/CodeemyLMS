@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, MapPin, Calendar, Clock, ShieldCheck } from 'lucide-react';
 import EmployeesManager from './employees-manager';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
+import LogoutReportModal from './logout-report-modal';
+import AttendanceTopbarWidget from './attendance-topbar-widget';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -123,6 +125,7 @@ export default function HRDashboard({ actor }) {
   const [myAtt, setMyAtt] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
+  const [reportModal, setReportModal] = useState(null);
 
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -170,15 +173,14 @@ export default function HRDashboard({ actor }) {
           />
         </div>
         <div className="ess-topbar-right">
-          <button
-            type="button"
-            className="ess-checkin-btn"
-            onClick={() => setModal({ type: 'apply-att' })}
-            title="Mark Attendance Check-In"
-          >
-            <MapPin size={13} />
-            <span>Check In</span>
-          </button>
+          <AttendanceTopbarWidget
+            actor={actor}
+            onCheckInClick={() => setModal({ type: 'apply-att' })}
+            onRequestReportModal={(reportConfig) => {
+              setReportModal(reportConfig);
+            }}
+            onAttendanceUpdated={load}
+          />
           <span className="ess-topbar-name">{actor.full_name}</span>
           <span className="ess-topbar-role" style={{ background: 'rgba(219,39,119,.3)', color: '#fff' }}>HR</span>
           <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
@@ -294,7 +296,7 @@ export default function HRDashboard({ actor }) {
                           <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                           <td>{r.from_time || '—'}</td>
                           <td>{r.to_time || '—'}</td>
-                          <td>{r.tl_action ? `✔ ${r.tl_action}` : 'Pending TL'}</td>
+                          <td>{r.tl_action ? `✔ ${r.tl_action}` : (r.status === 'APPROVED' ? '✅ Approved' : '—')}</td>
                           <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'perm', item: r })}>HR Review →</button></td>
                         </tr>
                       ))}
@@ -323,7 +325,7 @@ export default function HRDashboard({ actor }) {
                           <td>{r.shift}</td>
                           <td>{r.shift_in || '—'} → {r.shift_out || '—'}</td>
                           <td><span className={`ess-att-chip ${r.att_status?.toLowerCase()}`}>{r.att_status}</span></td>
-                          <td>{r.tl_action ? `✔ ${r.tl_action}` : 'Pending TL'}</td>
+                          <td>{r.tl_action ? `✔ ${r.tl_action}` : (r.status === 'APPROVED' ? '✅ Approved' : '—')}</td>
                           <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'att', item: r })}>HR Review →</button></td>
                         </tr>
                       ))}
@@ -541,6 +543,30 @@ export default function HRDashboard({ actor }) {
       )}
       {modal?.type === 'apply-att' && (
         <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
+      )}
+
+      {/* Logout Report Modal */}
+      {reportModal?.open && (
+        <LogoutReportModal
+          actor={actor}
+          reportType={reportModal.reportType}
+          existingReport={reportModal.existingReport}
+          isEnforcedLogout={reportModal.isEnforcedLogout}
+          onClose={() => setReportModal(null)}
+          onSuccess={async () => {
+            if (reportModal.isEnforcedLogout) {
+              const res = await fetch('/api/leave/session', { method: 'DELETE' });
+              if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error || 'Failed to complete sign out after report submission. Please retry.');
+              }
+              window.location.assign('/leave/login');
+            } else {
+              setReportModal(null);
+              load();
+            }
+          }}
+        />
       )}
     </div>
   );

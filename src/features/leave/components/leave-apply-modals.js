@@ -347,14 +347,17 @@ export function ApplyPermissionForm({ onClose, onSuccess }) {
 
 /* ─── Apply Attendance Form ─── */
 export function ApplyAttendanceForm({ onClose, onSuccess }) {
+  const getTodayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const getNowIST = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }).format(new Date());
+
   const [form, setForm] = useState({
-    att_date: new Date().toISOString().slice(0, 10),
+    att_date: getTodayIST(),
     week_off: false,
     shift: 'GENERAL',
-    shift_in: '',
+    shift_in: getNowIST(),
     shift_out: '',
     att_status: 'PRESENT',
-    reason: '',
+    reason: 'Office Check-In',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
