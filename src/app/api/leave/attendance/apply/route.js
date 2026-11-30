@@ -2,6 +2,7 @@
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
+import { assertCompanyWifi } from '@/lib/server/attendance-ip-guard';
 export const runtime = 'nodejs';
 
 const VALID_ATT_STATUS = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEK_OFF'];
@@ -9,6 +10,7 @@ const VALID_SHIFTS = ['GENERAL', 'MORNING', 'EVENING', 'NIGHT'];
 
 export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   assertOrigin(request);
+  assertCompanyWifi(request); // 🔒 Must be on company Wi-Fi to mark attendance
   const body = await jsonBody(request);
   const {
     att_date, week_off, shift,
