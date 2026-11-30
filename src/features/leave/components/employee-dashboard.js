@@ -818,11 +818,6 @@ export default function EmployeeDashboard({ actor }) {
                     activePage === 'status-perm' ? 'Status › Permission/OD' :
                     activePage === 'status-att' ? 'Status › Attendance' : activePage}
           </div>
-            Home › {activePage === 'dashboard' ? 'Dashboard' :
-                    activePage === 'status-leave' ? 'Status › Leave' :
-                    activePage === 'status-perm' ? 'Status › Permission/OD' :
-                    activePage === 'status-att' ? 'Status › Attendance' : activePage}
-          </div>
 
           {/* Emp Info */}
           <div className="ess-emp-info">
