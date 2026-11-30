@@ -82,3 +82,19 @@ export const LEAVE_DEPARTMENTS = [
   'Finance & Audit',
   'Product Development Team',
 ];
+
+export const EMPLOYEE_TEAMS = [
+  'None',
+  'Phoenix',
+  'Spartans',
+  'Victory',
+  'Evenodds',
+  'Immortals',
+  'Falcon',
+  'Hogwards',
+  'Marketing',
+  'Operations',
+  'Video Editing',
+  'HR',
+];
+

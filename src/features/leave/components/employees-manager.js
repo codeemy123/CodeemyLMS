@@ -1,10 +1,11 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
-import { UserPlus, Users } from 'lucide-react';
+import { UserPlus, Users, Edit3, Trash2, X, Check } from 'lucide-react';
 import {
   LEAVE_ROLES as ROLES,
   LEGACY_LEAVE_ROLES as LEGACY_ROLES,
   LEAVE_DEPARTMENTS as DEPARTMENTS,
+  EMPLOYEE_TEAMS as TEAMS,
   TL_ROLES,
   MANAGER_ROLES,
 } from '@/lib/leave-roles';
@@ -13,12 +14,23 @@ export default function EmployeesManager() {
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
+  const [editingEmp, setEditingEmp] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [form, setForm] = useState({
     fullName: '',
     email: '',
     empRole: 'TRAINING_INTERN',
     department: '',
-    teamLeaderId: '',
+    teamName: 'None',
+  });
+  const [editForm, setEditForm] = useState({
+    id: '',
+    fullName: '',
+    email: '',
+    empRole: '',
+    department: '',
+    teamName: 'None',
+    status: 'ACTIVE',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,10 +53,6 @@ export default function EmployeesManager() {
   useEffect(() => {
     load();
   }, [load]);
-
-  const teamLeaders = employees.filter(
-    e => [...TL_ROLES, ...MANAGER_ROLES].includes(e.emp_role) && e.status === 'ACTIVE',
-  );
 
   async function addEmployee(e) {
     e.preventDefault();
@@ -73,7 +81,7 @@ export default function EmployeesManager() {
         email: '',
         empRole: 'TRAINING_INTERN',
         department: '',
-        teamLeaderId: '',
+        teamName: 'None',
       });
       load();
     } catch {
@@ -95,11 +103,74 @@ export default function EmployeesManager() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setActionError(data.error || 'Failed to update employee.');
-        return;
+        return false;
       }
       load();
+      return true;
     } catch {
       setActionError('Network error while updating employee.');
+      return false;
+    }
+  }
+
+  function startEdit(emp) {
+    setEditingEmp(emp);
+    setEditForm({
+      id: emp.id,
+      fullName: emp.full_name || '',
+      email: emp.email || '',
+      empRole: emp.emp_role || 'EMPLOYEE',
+      department: emp.department || '',
+      teamName: emp.team_name || emp.phone || 'None',
+      status: emp.status || 'ACTIVE',
+    });
+    setError('');
+  }
+
+  async function saveEdit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    const ok = await updateEmployee(editForm.id, {
+      fullName: editForm.fullName,
+      email: editForm.email,
+      empRole: editForm.empRole,
+      department: editForm.department,
+      teamName: editForm.teamName,
+      status: editForm.status,
+    });
+    setBusy(false);
+    if (ok) {
+      setNotice(`Updated employee ${editForm.fullName} successfully.`);
+      setEditingEmp(null);
+    } else {
+      setError('Failed to update employee.');
+    }
+  }
+
+  async function deleteEmployee(emp) {
+    if (!window.confirm(`Are you sure you want to delete ${emp.full_name} (${emp.email})? This action cannot be undone.`)) {
+      return;
+    }
+    setDeletingId(emp.id);
+    setActionError('');
+    setNotice('');
+    try {
+      const res = await fetch(`/api/leave/employees/${emp.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(data.error || 'Failed to delete employee.');
+      } else {
+        setNotice(data.message || `Deleted ${emp.full_name}.`);
+        load();
+      }
+    } catch {
+      setActionError('Network error while deleting employee.');
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -107,7 +178,7 @@ export default function EmployeesManager() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <p style={{ color: '#64748b', margin: 0, fontSize: 14 }}>
-          Add employees with their Department, Role, and Team Leader. Active employees can sign in
+          Manage employees with their Department, Role, Team, and Status. Active employees can sign in
           directly with Google.
         </p>
         <button className="leave-btn primary sm" onClick={() => setAdding(true)}>
@@ -126,9 +197,18 @@ export default function EmployeesManager() {
             border: '1px solid #a7f3d0',
             color: '#065f46',
             fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
           }}
         >
-          {notice}
+          <span>{notice}</span>
+          <button
+            onClick={() => setNotice('')}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#065f46' }}
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -143,9 +223,18 @@ export default function EmployeesManager() {
             border: '1px solid #fca5a5',
             color: '#991b1b',
             fontSize: 13,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
           }}
         >
-          {actionError}
+          <span>{actionError}</span>
+          <button
+            onClick={() => setActionError('')}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#991b1b' }}
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -164,14 +253,16 @@ export default function EmployeesManager() {
                 <th>Name &amp; Email</th>
                 <th>Department</th>
                 <th>Role</th>
-                <th>Assigned Team Leader</th>
+                <th>Team Name</th>
                 <th>Status</th>
                 <th>Login</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {employees.map(emp => {
                 const isAllowed = emp.status === 'ACTIVE';
+                const currentTeam = emp.team_name || emp.phone || 'None';
                 return (
                   <tr key={emp.id}>
                     <td>
@@ -183,7 +274,7 @@ export default function EmployeesManager() {
                       <select
                         value={emp.department || ''}
                         onChange={e => updateEmployee(emp.id, { department: e.target.value })}
-                        style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, background: '#fff' }}
                       >
                         <option value="">No department</option>
                         {emp.department && !DEPARTMENTS.includes(emp.department) && (
@@ -198,7 +289,7 @@ export default function EmployeesManager() {
                       <select
                         value={emp.emp_role}
                         onChange={e => updateEmployee(emp.id, { empRole: e.target.value })}
-                        style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, background: '#fff' }}
                       >
                         {LEGACY_ROLES[emp.emp_role] && (
                           <option value={emp.emp_role}>{LEGACY_ROLES[emp.emp_role]}</option>
@@ -213,23 +304,31 @@ export default function EmployeesManager() {
                     </td>
                     <td>
                       <select
-                        value={emp.team_leader_id || ''}
-                        onChange={e => updateEmployee(emp.id, { teamLeaderId: e.target.value || null })}
-                        style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+                        value={currentTeam}
+                        onChange={e => updateEmployee(emp.id, { teamName: e.target.value })}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 8,
+                          border: '1.5px solid #6366f1',
+                          background: '#f5f3ff',
+                          color: '#312e81',
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
                       >
-                        <option value="">No TL assigned</option>
-                        {teamLeaders
-                          .filter(tl => tl.id !== emp.id)
-                          .map(tl => (
-                            <option key={tl.id} value={tl.id}>{tl.full_name}</option>
-                          ))}
+                        {TEAMS.map(team => (
+                          <option key={team} value={team}>{team}</option>
+                        ))}
+                        {!TEAMS.includes(currentTeam) && currentTeam !== 'None' && (
+                          <option value={currentTeam}>{currentTeam}</option>
+                        )}
                       </select>
                     </td>
                     <td>
                       <select
                         value={emp.status}
                         onChange={e => updateEmployee(emp.id, { status: e.target.value })}
-                        style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+                        style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, background: '#fff' }}
                       >
                         <option value="ACTIVE">Active</option>
                         <option value="INACTIVE">Inactive</option>
@@ -239,16 +338,49 @@ export default function EmployeesManager() {
                       <span
                         style={{
                           fontSize: 12,
-                          padding: '3px 10px',
+                          padding: '4px 12px',
                           borderRadius: 999,
                           background: isAllowed ? '#dcfce7' : '#fee2e2',
                           color: isAllowed ? '#166534' : '#991b1b',
-                          fontWeight: 600,
+                          fontWeight: 700,
                           display: 'inline-block',
                         }}
                       >
                         {isAllowed ? 'Allowed' : 'Blocked'}
                       </span>
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => startEdit(emp)}
+                          className="leave-btn sm secondary"
+                          title="Edit Employee"
+                          style={{ padding: '5px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Edit3 size={13} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteEmployee(emp)}
+                          disabled={deletingId === emp.id}
+                          className="leave-btn sm"
+                          title="Delete Employee"
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: 12,
+                            background: '#fee2e2',
+                            color: '#991b1b',
+                            border: '1px solid #fecaca',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            cursor: deletingId === emp.id ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          <Trash2 size={13} /> {deletingId === emp.id ? '…' : 'Delete'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -258,6 +390,7 @@ export default function EmployeesManager() {
         </div>
       )}
 
+      {/* ── Add Employee Modal ── */}
       {adding && (
         <div
           className="leave-modal-overlay"
@@ -318,16 +451,13 @@ export default function EmployeesManager() {
                 </label>
               </div>
               <label className="leave-field">
-                <span>Team Leader (for Employees)</span>
+                <span>Team Name</span>
                 <select
-                  value={form.teamLeaderId}
-                  onChange={e => setForm(f => ({ ...f, teamLeaderId: e.target.value }))}
+                  value={form.teamName}
+                  onChange={e => setForm(f => ({ ...f, teamName: e.target.value }))}
                 >
-                  <option value="">Select Team Leader…</option>
-                  {teamLeaders.map(tl => (
-                    <option key={tl.id} value={tl.id}>
-                      {tl.full_name} ({tl.email})
-                    </option>
+                  {TEAMS.map(team => (
+                    <option key={team} value={team}>{team}</option>
                   ))}
                 </select>
               </label>
@@ -348,6 +478,110 @@ export default function EmployeesManager() {
                 </button>
                 <button type="submit" className="leave-btn primary" disabled={busy}>
                   {busy ? 'Adding…' : 'Add Employee'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Edit Employee Modal ── */}
+      {editingEmp && (
+        <div
+          className="leave-modal-overlay"
+          onClick={e => e.target === e.currentTarget && setEditingEmp(null)}
+        >
+          <div className="leave-modal">
+            <div className="leave-modal-header">
+              <h2>Edit Employee: {editingEmp.full_name}</h2>
+              <button type="button" className="leave-modal-close" onClick={() => setEditingEmp(null)}>
+                ✕
+              </button>
+            </div>
+            <form onSubmit={saveEdit} className="leave-form">
+              <label className="leave-field">
+                <span>Full Name</span>
+                <input
+                  type="text"
+                  required
+                  value={editForm.fullName}
+                  onChange={e => setEditForm(f => ({ ...f, fullName: e.target.value }))}
+                />
+              </label>
+              <label className="leave-field">
+                <span>Company / Google Email</span>
+                <input
+                  type="email"
+                  required
+                  value={editForm.email}
+                  onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))}
+                />
+              </label>
+              <div className="leave-field-row">
+                <label className="leave-field">
+                  <span>Role</span>
+                  <select
+                    value={editForm.empRole}
+                    onChange={e => setEditForm(f => ({ ...f, empRole: e.target.value }))}
+                  >
+                    {ROLES.map(r => (
+                      <option key={r.value} value={r.value}>{r.label}</option>
+                    ))}
+                    <option value="ADMIN">Admin (Full Access)</option>
+                  </select>
+                </label>
+                <label className="leave-field">
+                  <span>Department</span>
+                  <select
+                    value={editForm.department}
+                    onChange={e => setEditForm(f => ({ ...f, department: e.target.value }))}
+                  >
+                    <option value="">Select Department…</option>
+                    {DEPARTMENTS.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="leave-field-row">
+                <label className="leave-field">
+                  <span>Team Name</span>
+                  <select
+                    value={editForm.teamName}
+                    onChange={e => setEditForm(f => ({ ...f, teamName: e.target.value }))}
+                  >
+                    {TEAMS.map(team => (
+                      <option key={team} value={team}>{team}</option>
+                    ))}
+                    {!TEAMS.includes(editForm.teamName) && editForm.teamName !== 'None' && (
+                      <option value={editForm.teamName}>{editForm.teamName}</option>
+                    )}
+                  </select>
+                </label>
+                <label className="leave-field">
+                  <span>Status</span>
+                  <select
+                    value={editForm.status}
+                    onChange={e => setEditForm(f => ({ ...f, status: e.target.value }))}
+                  >
+                    <option value="ACTIVE">Active (Login Allowed)</option>
+                    <option value="INACTIVE">Inactive (Login Blocked)</option>
+                  </select>
+                </label>
+              </div>
+              {error && (
+                <p className="leave-error" role="alert">{error}</p>
+              )}
+              <div className="leave-form-actions">
+                <button
+                  type="button"
+                  className="leave-btn secondary"
+                  onClick={() => setEditingEmp(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="leave-btn primary" disabled={busy}>
+                  {busy ? 'Saving…' : 'Save Changes'}
                 </button>
               </div>
             </form>

@@ -24,6 +24,7 @@ export const GET = leaveAdminAuthenticated(async (_req, _ctx, _actor, db) => {
   });
   const employees = rows.map(emp => ({
     ...emp,
+    team_name: emp.phone || 'None',
     login_status: emp.status === 'ACTIVE' ? 'Allowed' : 'Blocked',
   }));
   return { employees };
@@ -36,7 +37,7 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
   const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
   const empRole = body.empRole || 'EMPLOYEE';
   const department = typeof body.department === 'string' ? body.department.trim() : null;
-  const phone = typeof body.phone === 'string' ? body.phone.trim() : null;
+  const teamName = typeof body.teamName === 'string' ? body.teamName.trim() : (typeof body.phone === 'string' ? body.phone.trim() : 'None');
   const teamLeaderId = body.teamLeaderId || null;
 
   if (!email || !email.includes('@')) throw new ApiError(400, 'Valid email is required.');
@@ -60,7 +61,7 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
       full_name: fullName,
       emp_role: empRole,
       department: department || null,
-      phone: phone || null,
+      phone: teamName || 'None',
       team_leader_id: teamLeaderId || null,
       status: 'ACTIVE',
     },
@@ -70,12 +71,13 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
       full_name: true,
       emp_role: true,
       department: true,
+      phone: true,
       team_leader_id: true,
       status: true,
     },
   });
   return {
     success: true,
-    employee: { ...employee, login_status: 'Allowed' },
+    employee: { ...employee, team_name: employee.phone || 'None', login_status: 'Allowed' },
   };
 }, ALLOWED_ADMIN_ROLES);

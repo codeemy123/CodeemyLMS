@@ -44,6 +44,22 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
   if (body.fullName !== undefined && typeof body.fullName === 'string' && body.fullName.trim()) {
     data.full_name = body.fullName.trim();
   }
+  if (body.teamName !== undefined) {
+    data.phone = typeof body.teamName === 'string' ? body.teamName.trim() || 'None' : 'None';
+  }
+  if (body.email !== undefined && typeof body.email === 'string' && body.email.includes('@')) {
+    const newEmail = body.email.trim().toLowerCase();
+    if (newEmail !== target.email) {
+      const conflict = await db.employees.findFirst({
+        where: { email: { equals: newEmail, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (conflict && conflict.id !== id) {
+        throw new ApiError(409, 'An employee with this email already exists.');
+      }
+      data.email = newEmail;
+    }
+  }
 
   const employee = await db.employees.update({
     where: { id },
@@ -55,6 +71,7 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
       emp_role: true,
       status: true,
       department: true,
+      phone: true,
       team_leader_id: true,
     },
   });
@@ -62,7 +79,28 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
     success: true,
     employee: {
       ...employee,
+      team_name: employee.phone || 'None',
       login_status: employee.status === 'ACTIVE' ? 'Allowed' : 'Blocked',
     },
+  };
+}, ALLOWED_ADMIN_ROLES);
+
+export const DELETE = leaveAdminAuthenticated(async (request, { params }, actor, db) => {
+  assertOrigin(request);
+  const { id } = await params;
+  const target = await db.employees.findUnique({
+    where: { id },
+    select: { id: true, email: true, full_name: true, emp_role: true },
+  });
+  if (!target) throw new ApiError(404, 'Employee not found.');
+  if (ADMIN_ONLY_ROLES.includes(target.emp_role) && !ADMIN_ONLY_ROLES.includes(actor.emp_role))
+    throw new ApiError(403, 'Only Admin can delete Admin accounts.');
+  if (target.id === actor.id)
+    throw new ApiError(400, 'You cannot delete your own account.');
+
+  await db.employees.delete({ where: { id } });
+  return {
+    success: true,
+    message: `Deleted employee ${target.full_name} (${target.email}).`,
   };
 }, ALLOWED_ADMIN_ROLES);

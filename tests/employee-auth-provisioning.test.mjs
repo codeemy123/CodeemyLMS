@@ -39,21 +39,29 @@ test('leave login page uses Google Sign-In only without invitation or password f
   assert.ok(!src.includes('/api/leave/activate'));
 });
 
-test('employees manager renders only the 6 required columns and Allowed/Blocked login status', () => {
+test('employees manager renders required columns and Allowed/Blocked login status', () => {
   const src = read('src/features/leave/components/employees-manager.js');
+  const rolesSrc = read('src/lib/leave-roles.js');
   for (const col of [
     'Name &amp; Email',
     'Department',
     'Role',
-    'Assigned Team Leader',
+    'Team Name',
     'Status',
     'Login',
+    'Actions',
   ]) {
     assert.ok(src.includes(`<th>${col}</th>`), `Missing column ${col}`);
   }
   assert.ok(src.includes("isAllowed ? 'Allowed' : 'Blocked'"));
   assert.ok(src.includes('<option value="ACTIVE">Active</option>'));
   assert.ok(src.includes('<option value="INACTIVE">Inactive</option>'));
+  assert.ok(src.includes('TEAMS.map'));
+  assert.ok(src.includes('startEdit'));
+  assert.ok(src.includes('deleteEmployee'));
+  assert.ok(rolesSrc.includes('Phoenix'));
+  assert.ok(rolesSrc.includes('Spartans'));
+  assert.ok(rolesSrc.includes('Hogwards'));
   assert.ok(!src.includes('Send Invite'));
   assert.ok(!src.includes('/api/leave/activate'));
 });
@@ -69,6 +77,15 @@ test('employees API enforces role permissions and computes Allowed/Blocked witho
   assert.ok(patchRoute.includes('ADMIN_ONLY_ROLES'));
   assert.ok(listRoute.includes('MANAGER_ROLES'));
   assert.ok(patchRoute.includes('MANAGER_ROLES'));
+});
+
+test('employees API supports team_name and employee deletion', () => {
+  const listRoute = read('src/app/api/leave/employees/route.js');
+  const patchRoute = read('src/app/api/leave/employees/[id]/route.js');
+  assert.ok(listRoute.includes('team_name: emp.phone ||'));
+  assert.ok(patchRoute.includes('export const DELETE'));
+  assert.ok(patchRoute.includes('body.teamName'));
+  assert.ok(patchRoute.includes('db.employees.delete'));
 });
 
 test('leave-auth blocks inactive employees even with an existing session cookie', () => {
