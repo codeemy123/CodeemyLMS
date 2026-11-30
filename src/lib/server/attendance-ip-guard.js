@@ -11,19 +11,20 @@
  *   COMPANY_PUBLIC_IP=103.114.211.213
  * Or configure dynamically via Admin Dashboard -> Employees & Teams -> Allowed IPs.
  *
- * ══ PROXY CHAIN & NETLIFY ARCHITECTURE ═════════════════════════════════════
+ * ══ TRUSTED PROXY ARCHITECTURE & CLIENT IP EXTRACTION ══════════════════════
  * Production topology:
- *   Employee Browser → Netlify (CDN / Edge) → Caddy (VPS Reverse Proxy) → Next.js (Localhost)
+ *   Employee Browser → Netlify CDN (Edge) → Caddy (VPS Reverse Proxy) → Next.js (Localhost:3000)
  *
- * Header trust model:
- * 1. Netlify sets `x-nf-client-connection-ip` to the authentic TCP client IP.
- *    Netlify strips and overwrites any client-forged value, making it spoof-proof.
- * 2. In Netlify -> Caddy multi-hop chains:
- *    Netlify sends XFF with the real client IP, and Caddy appends Netlify's egress IP.
- * 3. In single-hop or direct connections without Netlify, the rightmost entry in
- *    X-Forwarded-For is the IP appended by the reverse proxy.
- * 4. Fake client-supplied headers (e.g. injected leftmost XFF or forged direct headers)
- *    are strictly ignored or rejected.
+ * Trusted Proxy Right-to-Left Traversal (RFC 7239 compliant):
+ * 1. When requests pass through reverse proxies, each proxy appends the remote address
+ *    of the incoming TCP connection to the X-Forwarded-For header.
+ * 2. Next.js receives: X-Forwarded-For: [client_hop, ..., proxy_hop_1, proxy_hop_0].
+ * 3. We traverse the hops from RIGHT to LEFT, discarding any hop that is a known,
+ *    trusted reverse proxy (e.g. Caddy localhost, private VPC, or Netlify CDN egress node).
+ * 4. The FIRST NON-PROXY IP encountered from the right is the verified, authentic client IP.
+ * 5. Any entries to the left of the verified client IP are client-injected and discarded.
+ * 6. The Netlify proxy IP (e.g. 18.136.10.145) is NEVER whitelisted for attendance;
+ *    it is only recognized as a proxy hop so the actual client IP is accurately extracted.
  */
 
 import { ApiError } from './api.js';
@@ -32,7 +33,6 @@ import { ApiError } from './api.js';
 export function normaliseIp(raw) {
   if (!raw) return null;
   const s = String(raw).trim();
-  // IPv6-mapped IPv4: ::ffff:a.b.c.d
   const v4mapped = s.match(/^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i);
   return v4mapped ? v4mapped[1] : s;
 }
@@ -52,6 +52,47 @@ export function isValidIp(ip) {
   return false;
 }
 
+/** Check if IP is loopback or RFC1918 private LAN */
+export function isPrivateOrLoopbackIp(ip) {
+  if (!ip) return false;
+  const s = normaliseIp(ip);
+  if (!s) return false;
+  if (s === '127.0.0.1' || s === '::1' || s.startsWith('127.')) return true;
+  if (s.startsWith('10.')) return true;
+  if (s.startsWith('192.168.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(s)) return true;
+  if (s.startsWith('fc00:') || s.startsWith('fd00:')) return true;
+  return false;
+}
+
+/**
+ * Returns true if the IP is a known trusted intermediary proxy in the delivery chain.
+ * Note: An approved attendance company IP is NEVER a proxy.
+ */
+export function isTrustedProxy(ip, customProxies = []) {
+  if (!ip) return false;
+  const s = normaliseIp(ip);
+  if (!s) return false;
+
+  // Never treat the company attendance IP as a proxy
+  if (s === '103.114.211.213') return false;
+
+  // 1. Loopback or private network proxy
+  if (isPrivateOrLoopbackIp(s)) return true;
+
+  // 2. Custom configured trusted proxy IPs
+  if (customProxies.includes(s)) return true;
+
+  // 3. Known Netlify CDN egress nodes:
+  // Netlify AWS Singapore egress IP (observed in production logs: 18.136.10.145)
+  if (s === '18.136.10.145') return true;
+
+  // Netlify AWS egress ranges
+  if (s.startsWith('18.136.') || s.startsWith('54.216.')) return true;
+
+  return false;
+}
+
 export function getHeader(request, name) {
   if (!request) return null;
   if (typeof request.headers?.get === 'function') {
@@ -61,44 +102,50 @@ export function getHeader(request, name) {
 }
 
 /**
- * Extracts the authentic client IP from the request.
+ * Extracts the verified authentic client IP from the request using trusted proxy traversal.
  */
-export function extractClientIp(request, _env = process.env) {
+export function extractClientIp(request, env = process.env) {
+  // 1. Netlify Authoritative TCP socket header (when forwarded)
   const nfIp = normaliseIp(getHeader(request, 'x-nf-client-connection-ip'));
-  const xff = getHeader(request, 'x-forwarded-for');
-  const parts = xff
-    ? xff.split(',').map((p) => normaliseIp(p.trim())).filter(Boolean)
-    : [];
-
-  // 1. Netlify Authoritative Client IP (TCP connection remote IP)
-  if (nfIp && isValidIp(nfIp)) {
-    // If request arrived via direct connection with a single XFF entry that doesn't match nfIp,
-    // the client attempted to forge x-nf-client-connection-ip directly to the VPS.
-    if (parts.length === 1 && parts[0] !== nfIp) {
-      console.warn(`[SECURITY] Forged x-nf-client-connection-ip rejected: ${nfIp} != direct ${parts[0]}`);
-      return parts[0];
-    }
+  if (nfIp && isValidIp(nfIp) && !isTrustedProxy(nfIp)) {
     return nfIp;
   }
 
-  // 2. Netlify client-ip
+  // 2. Netlify client-ip header
   const clientIp = normaliseIp(getHeader(request, 'client-ip'));
-  if (clientIp && isValidIp(clientIp)) {
-    if (parts.length === 1 && parts[0] !== clientIp) {
-      return parts[0];
-    }
+  if (clientIp && isValidIp(clientIp) && !isTrustedProxy(clientIp)) {
     return clientIp;
   }
 
-  // 3. X-Forwarded-For:
-  // In single-hop or direct connections without Netlify headers, rightmost entry is authentic.
-  if (parts.length > 0) {
-    const rightmost = parts[parts.length - 1];
-    if (isValidIp(rightmost)) return rightmost;
+  // 3. X-Forwarded-For trusted proxy traversal (Right to Left):
+  const xff = getHeader(request, 'x-forwarded-for');
+  if (xff) {
+    const parts = xff.split(',').map((p) => normaliseIp(p.trim())).filter(Boolean);
+    const customProxies = (env.TRUSTED_PROXIES || '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    // Walk backwards from right (closest proxy) to left
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const hop = parts[i];
+      if (isValidIp(hop)) {
+        if (!isTrustedProxy(hop, customProxies)) {
+          // Found the first non-proxy IP from the right!
+          return hop;
+        }
+      }
+    }
+
+    // Fallback if all hops were flagged as proxies
+    if (parts.length > 0) {
+      return parts[0];
+    }
   }
 
+  // 4. x-real-ip
   const xReal = normaliseIp(getHeader(request, 'x-real-ip'));
-  if (xReal && isValidIp(xReal)) {
+  if (xReal && isValidIp(xReal) && !isTrustedProxy(xReal)) {
     return xReal;
   }
 
@@ -108,23 +155,10 @@ export function extractClientIp(request, _env = process.env) {
 /**
  * Extracts candidate client IPs for proxy-aware verification.
  */
-export function extractClientIpCandidates(request) {
+export function extractClientIpCandidates(request, env = process.env) {
   const candidates = [];
-  const primary = extractClientIp(request);
+  const primary = extractClientIp(request, env);
   if (primary && !candidates.includes(primary)) candidates.push(primary);
-
-  // In Netlify -> Caddy multi-hop chains, parts[parts.length - 2] is the Netlify client hop
-  const xff = getHeader(request, 'x-forwarded-for');
-  if (xff) {
-    const parts = xff.split(',').map((p) => normaliseIp(p.trim())).filter(Boolean);
-    if (parts.length >= 2) {
-      const netlifyClient = parts[parts.length - 2];
-      if (isValidIp(netlifyClient) && !candidates.includes(netlifyClient)) {
-        candidates.push(netlifyClient);
-      }
-    }
-  }
-
   return candidates;
 }
 
@@ -164,7 +198,6 @@ export async function assertCompanyWifi(request, env = process.env, options = {}
     } catch {
       // Fall back
     }
-    // Combine env IPs and database dynamic IPs
     allowed = Array.from(new Set([...envIps, ...dynamicIps]));
     if (allowed.length === 0 && env.COMPANY_PUBLIC_IP === undefined) {
       allowed = ['103.114.211.213'];

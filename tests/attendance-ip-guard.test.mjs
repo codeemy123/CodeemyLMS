@@ -18,16 +18,17 @@ import {
 } from '../src/lib/server/attendance-ip-guard.js';
 
 const COMPANY_IP = '103.114.211.213';
+const NETLIFY_EGRESS_IP = '18.136.10.145'; // Netlify Singapore AWS node connecting to Caddy
 const prodEnv = { COMPANY_PUBLIC_IP: COMPANY_IP, NODE_ENV: 'production' };
 const devEnv = { COMPANY_PUBLIC_IP: COMPANY_IP, NODE_ENV: 'development' };
 const noCfgProd = { NODE_ENV: 'production', COMPANY_PUBLIC_IP: '' };
 const noCfgDev = { NODE_ENV: 'development', COMPANY_PUBLIC_IP: '' };
 
-/** Netlify appends the real client IP as the rightmost XFF entry. */
+/** In Netlify -> Caddy topology, Caddy appends Netlify's egress IP to XFF */
 function netlifyHeaders(realClientIp, spoofedPrefix = null) {
   const xff = spoofedPrefix
-    ? `${spoofedPrefix}, ${realClientIp}`
-    : realClientIp;
+    ? `${spoofedPrefix}, ${realClientIp}, ${NETLIFY_EGRESS_IP}`
+    : `${realClientIp}, ${NETLIFY_EGRESS_IP}`;
   return { 'x-forwarded-for': xff };
 }
 
@@ -49,30 +50,34 @@ describe('extractClientIp — proxy strategies', () => {
     assert.equal(extractClientIp({ 'x-forwarded-for': '103.114.211.213' }), '103.114.211.213');
   });
 
-  it('returns the RIGHTMOST entry (Netlify appended = real client IP)', () => {
-    // Client sent X-Forwarded-For: <spoofed>; Netlify appended <real>
-    const ip = extractClientIp({ 'x-forwarded-for': '103.114.211.213, 49.206.1.1' });
-    assert.equal(ip, '49.206.1.1'); // rightmost = real
+  it('returns the authentic client entry in multi-hop chain', () => {
+    // Client sent XFF: <spoofed>; Netlify appended <real>, Caddy appended proxy
+    const ip = extractClientIp({
+      'x-forwarded-for': `103.114.211.213, 49.206.1.1, ${NETLIFY_EGRESS_IP}`,
+    });
+    assert.equal(ip, '49.206.1.1'); // client hop before Caddy
   });
 
   it('extracts Netlify authoritative x-nf-client-connection-ip', () => {
     const ip = extractClientIp({
       'x-nf-client-connection-ip': '103.114.211.213',
-      'x-forwarded-for': '49.206.1.1, 54.216.1.1',
+      'x-forwarded-for': `49.206.1.1, ${NETLIFY_EGRESS_IP}`,
     });
     assert.equal(ip, '103.114.211.213');
   });
 
   it('handles Netlify + Caddy proxy chain (client, netlify_ip)', () => {
-    // In Netlify -> Caddy: Netlify set 103.114.211.213, Caddy appended 54.216.1.1
-    const candidates = extractClientIpCandidates({
-      'x-forwarded-for': '103.114.211.213, 54.216.1.1',
+    // In Netlify -> Caddy: Netlify forwarded 103.114.211.213, Caddy appended 18.136.10.145
+    const ip = extractClientIp({
+      'x-forwarded-for': `103.114.211.213, ${NETLIFY_EGRESS_IP}`,
     });
-    assert.ok(candidates.includes('103.114.211.213'));
+    assert.equal(ip, '103.114.211.213');
   });
 
   it('handles extra whitespace in XFF entries', () => {
-    const ip = extractClientIp({ 'x-forwarded-for': '  1.2.3.4  ,  103.114.211.213  ' });
+    const ip = extractClientIp({
+      'x-forwarded-for': `  103.114.211.213  ,  ${NETLIFY_EGRESS_IP}  `,
+    });
     assert.equal(ip, '103.114.211.213');
   });
 
@@ -81,8 +86,10 @@ describe('extractClientIp — proxy strategies', () => {
     assert.equal(ip, '103.114.211.213');
   });
 
-  it('normalises IPv6-mapped IPv4 in multi-entry XFF (rightmost)', () => {
-    const ip = extractClientIp({ 'x-forwarded-for': '1.2.3.4, ::ffff:103.114.211.213' });
+  it('normalises IPv6-mapped IPv4 in multi-entry XFF', () => {
+    const ip = extractClientIp({
+      'x-forwarded-for': `1.2.3.4, ::ffff:103.114.211.213, ${NETLIFY_EGRESS_IP}`,
+    });
     assert.equal(ip, '103.114.211.213');
   });
 
@@ -96,13 +103,13 @@ describe('extractClientIp — proxy strategies', () => {
 });
 
 describe('assertCompanyWifi — production mode (NODE_ENV=production)', () => {
-  it('allows attendance from company public IP (single XFF entry via Netlify)', async () => {
+  it('allows attendance from company public IP (via Netlify + Caddy)', async () => {
     await assert.doesNotReject(async () => {
       await assertCompanyWifi(netlifyHeaders(COMPANY_IP), prodEnv);
     });
   });
 
-  it('allows attendance from company IP when no spoofed prefix', async () => {
+  it('allows attendance from company IP when single entry (direct VPS)', async () => {
     await assert.doesNotReject(async () => {
       await assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, prodEnv);
     });
@@ -118,7 +125,7 @@ describe('assertCompanyWifi — production mode (NODE_ENV=production)', () => {
     await assert.doesNotReject(async () => {
       await assertCompanyWifi({
         'x-nf-client-connection-ip': COMPANY_IP,
-        'x-forwarded-for': `${COMPANY_IP}, 54.216.1.1`,
+        'x-forwarded-for': `${COMPANY_IP}, ${NETLIFY_EGRESS_IP}`,
       }, prodEnv);
     });
   });
@@ -137,8 +144,8 @@ describe('assertCompanyWifi — production mode (NODE_ENV=production)', () => {
 
   it('blocks spoofed XFF: attacker sends company IP as leftmost, Netlify appends real IP', async () => {
     // Attack: attacker on mobile data (49.206.1.1) sends XFF: 103.114.211.213
-    // Netlify appends real IP → XFF becomes: 103.114.211.213, 49.206.1.1
-    // We read rightmost → 49.206.1.1 → blocked ✅
+    // Netlify appends real IP → XFF: 103.114.211.213, 49.206.1.1, Caddy appends proxy
+    // We read client hop → 49.206.1.1 → blocked ✅
     const err = await throwsAsync(() =>
       assertCompanyWifi(
         netlifyHeaders('49.206.1.1', COMPANY_IP),
@@ -152,11 +159,11 @@ describe('assertCompanyWifi — production mode (NODE_ENV=production)', () => {
   it('blocks multi-hop spoof: attacker injects multiple fake IPs, Netlify appends real', async () => {
     const err = await throwsAsync(() =>
       assertCompanyWifi(
-        { 'x-forwarded-for': `${COMPANY_IP}, ${COMPANY_IP}, 1.2.3.4` },
+        { 'x-forwarded-for': `${COMPANY_IP}, ${COMPANY_IP}, 1.2.3.4, ${NETLIFY_EGRESS_IP}` },
         prodEnv
       )
     );
-    assert.equal(err.status, 403); // rightmost is 1.2.3.4
+    assert.equal(err.status, 403); // client hop is 1.2.3.4
   });
 
   it('blocks request with no X-Forwarded-For header (direct VPS access, bypass attempt)', async () => {
@@ -182,7 +189,7 @@ describe('assertCompanyWifi — production mode (NODE_ENV=production)', () => {
 describe('assertCompanyWifi — COMPANY_PUBLIC_IP missing (fail-secure)', () => {
   it('blocks ALL attendance in production when env var is not set (503)', async () => {
     const err = await throwsAsync(() =>
-      assertCompanyWifi({ 'x-forwarded-for': COMPANY_IP }, noCfgProd)
+      assertCompanyWifi(netlifyHeaders(COMPANY_IP), noCfgProd)
     );
     assert.equal(err.status, 503);
     assert.match(err.message, /not configured/i);
@@ -197,7 +204,7 @@ describe('assertCompanyWifi — COMPANY_PUBLIC_IP missing (fail-secure)', () => 
 
   it('skips check in development when env var is not set (dev convenience)', async () => {
     await assert.doesNotReject(async () => {
-      await assertCompanyWifi({ 'x-forwarded-for': '192.168.1.1' }, noCfgDev);
+      await assertCompanyWifi(netlifyHeaders('49.206.1.1'), noCfgDev);
     });
   });
 
@@ -211,7 +218,7 @@ describe('assertCompanyWifi — COMPANY_PUBLIC_IP missing (fail-secure)', () => 
 describe('assertCompanyWifi — development mode (NODE_ENV=development)', () => {
   it('allows any IP in development when COMPANY_PUBLIC_IP is configured', async () => {
     await assert.doesNotReject(async () => {
-      await assertCompanyWifi({ 'x-forwarded-for': '127.0.0.1' }, devEnv);
+      await assertCompanyWifi(netlifyHeaders('49.206.1.1'), devEnv);
     });
   });
 
@@ -232,7 +239,7 @@ describe('IPv4-mapped IPv6 edge cases', () => {
   it('handles mixed XFF: spoofed v4-mapped + real attacker IP', async () => {
     const err = await throwsAsync(() =>
       assertCompanyWifi(
-        { 'x-forwarded-for': `::ffff:${COMPANY_IP}, 49.206.0.1` },
+        { 'x-forwarded-for': `::ffff:${COMPANY_IP}, 49.206.0.1, ${NETLIFY_EGRESS_IP}` },
         prodEnv
       )
     );
