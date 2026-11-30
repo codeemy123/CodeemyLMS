@@ -16,6 +16,19 @@ function StatusBadge({ status }) {
 }
 function fmt(d) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
 function fmtDT(d) { return d ? new Date(d).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'; }
+function fmtDateTime(d) {
+  if (!d) return '—';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return '—';
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
 
 /* ─── Pie Chart (SVG, no external deps) ─── */
 function PieChart({ data }) {
@@ -333,16 +346,19 @@ function LeaveStatusTable({ leaves }) {
     <div className="ess-table-wrap">
       <table className="ess-table">
         <thead><tr>
-          <th>Applied Date</th><th>Leave Type</th><th>Leave From</th><th>Leave To</th>
+          <th>Applied Date &amp; Time</th><th>Leave Type</th><th>Leave From</th><th>Leave To</th>
           <th>Subject</th><th>Status</th><th>Approved By</th><th>Approval Date</th>
         </tr></thead>
         <tbody>
           {leaves.map(l => (
             <tr key={l.id}>
-              <td>{fmt(l.created_at)}</td>
+              <td><strong style={{ color: '#1e293b', fontSize: 13 }}>{fmtDateTime(l.created_at)}</strong></td>
               <td><span className="ess-type-chip">{l.leave_type}</span></td>
-              <td>{fmt(l.from_date)}</td>
-              <td>{fmt(l.to_date)}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>
+                <div>{fmt(l.from_date)}</div>
+                <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
+              </td>
+              <td style={{ whiteSpace: 'nowrap' }}>{fmt(l.to_date)}</td>
               <td>{l.subject}</td>
               <td><StatusBadge status={l.status} /></td>
               <td>
@@ -365,14 +381,14 @@ function PermissionStatusTable({ records }) {
     <div className="ess-table-wrap">
       <table className="ess-table">
         <thead><tr>
-          <th>Applied Date</th><th>OD Type</th><th>Day Type</th><th>Session</th>
+          <th>Applied Date &amp; Time</th><th>OD Type</th><th>Day Type</th><th>Session</th>
           <th>From Date</th><th>To Date</th><th>From Time</th><th>To Time</th>
           <th>Reason</th><th>Status</th><th>App/Rej By</th><th>Approval Date</th>
         </tr></thead>
         <tbody>
           {records.map(r => (
             <tr key={r.id}>
-              <td>{fmt(r.created_at)}</td>
+              <td><strong style={{ color: '#1e293b', fontSize: 13 }}>{fmtDateTime(r.created_at)}</strong></td>
               <td><span className="ess-type-chip od">{r.od_type === 'ON_DUTY' ? 'OD' : 'Permission'}</span></td>
               <td>{r.day_type}</td>
               <td>{r.session_type || '—'}</td>
@@ -599,6 +615,9 @@ function DashboardHome({ actor, leaves, balance, permRecords, attRecords, loadin
                   <div>
                     <strong>{l.subject}</strong>
                     <div style={{ fontSize: 12, color: '#64748b' }}>{l.leave_type} · {fmt(l.from_date)} → {fmt(l.to_date)}</div>
+                    <div style={{ fontSize: 11, color: '#6366f1', fontWeight: 600, marginTop: 2 }}>
+                      🕒 Applied: {fmtDateTime(l.created_at)}
+                    </div>
                   </div>
                   <StatusBadge status={l.status} />
                 </div>
@@ -750,6 +769,66 @@ export default function EmployeeDashboard({ actor }) {
 
         {/* Main Content */}
         <main className="ess-content">
+          {/* Mobile Quick Navigation Strip */}
+          <div className="ess-mobile-nav">
+            <button
+              type="button"
+              className={`ess-mobile-nav-btn ${activePage === 'dashboard' ? 'active' : ''}`}
+              onClick={() => setActivePage('dashboard')}
+            >
+              ⊞ Dashboard
+            </button>
+            <button
+              type="button"
+              className="ess-mobile-nav-btn action"
+              onClick={() => onAction('apply-leave')}
+            >
+              + Apply Leave
+            </button>
+            <button
+              type="button"
+              className="ess-mobile-nav-btn action"
+              onClick={() => onAction('apply-perm')}
+            >
+              + Perm / OD
+            </button>
+            <button
+              type="button"
+              className="ess-mobile-nav-btn action"
+              onClick={() => onAction('apply-att')}
+            >
+              + Attendance
+            </button>
+            <button
+              type="button"
+              className={`ess-mobile-nav-btn ${activePage === 'status-leave' ? 'active' : ''}`}
+              onClick={() => setActivePage('status-leave')}
+            >
+              Leave Status
+            </button>
+            <button
+              type="button"
+              className={`ess-mobile-nav-btn ${activePage === 'status-perm' ? 'active' : ''}`}
+              onClick={() => setActivePage('status-perm')}
+            >
+              Perm Status
+            </button>
+            <button
+              type="button"
+              className={`ess-mobile-nav-btn ${activePage === 'status-att' ? 'active' : ''}`}
+              onClick={() => setActivePage('status-att')}
+            >
+              Att Status
+            </button>
+            <button
+              type="button"
+              className={`ess-mobile-nav-btn ${activePage === 'muster' ? 'active' : ''}`}
+              onClick={() => setActivePage('muster')}
+            >
+              Muster
+            </button>
+          </div>
+
           <div className="ess-breadcrumb">
             Home › {activePage === 'dashboard' ? 'Dashboard' :
                     activePage === 'muster' ? 'Employee Muster' :

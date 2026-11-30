@@ -16,6 +16,19 @@ function StatusBadge({ status }) {
 }
 
 function fmt(d) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
+function fmtDateTime(d) {
+  if (!d) return '—';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return '—';
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
 
 /* ─── Generic Action Modal ─── */
 function ActionModal({ title, details, apiUrl, onClose, onDone }) {
@@ -141,7 +154,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
   const totalPending = leaves.length + permRecords.length + attRecords.length;
 
   const content = (
-    <div style={{ padding: embedded ? 0 : '24px 32px', flex: 1 }}>
+    <div className={embedded ? '' : 'ess-dashboard-content'} style={embedded ? { padding: 0 } : undefined}>
       <div className="leave-page-header" style={{ marginBottom: 20 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: 0 }}>
@@ -179,7 +192,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
               <div className="ess-table-wrap">
                 <table className="ess-table">
                   <thead><tr>
-                    <th>Employee</th><th>Type</th><th>Subject</th><th>Dates</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
+                    <th>Employee</th><th>Type</th><th>Subject</th><th>Dates</th><th>Applied Date &amp; Time</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
                   </tr></thead>
                   <tbody>
                     {leaves.map(l => (
@@ -187,7 +200,11 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                         <td><strong>{l.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{l.employee?.department}</div></td>
                         <td><span className="ess-type-chip">{l.leave_type}</span></td>
                         <td>{l.subject}</td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{fmt(l.from_date)} → {fmt(l.to_date)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <div>{fmt(l.from_date)} → {fmt(l.to_date)}</div>
+                          <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
                         <td><span className="ess-approved-tick">✅ {l.tl_reviewer?.full_name || ''}</span></td>
                         <td><span className="ess-approved-tick">✅ {l.hr_reviewer?.full_name || ''}</span></td>
                         <td><button className="ess-btn primary sm" onClick={() => setModal({ type: 'leave', item: l })}>Decide →</button></td>
@@ -207,7 +224,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
               <div className="ess-table-wrap">
                 <table className="ess-table">
                   <thead><tr>
-                    <th>Employee</th><th>Type</th><th>Day Type</th><th>From</th><th>To</th><th>Time</th><th>Reason</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
+                    <th>Employee</th><th>Type</th><th>Day Type</th><th>From</th><th>To</th><th>Applied Date &amp; Time</th><th>Time</th><th>Reason</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
                   </tr></thead>
                   <tbody>
                     {permRecords.map(r => (
@@ -217,6 +234,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                         <td>{r.day_type}</td>
                         <td>{fmt(r.from_date)}</td>
                         <td>{fmt(r.to_date)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                         <td>{r.from_time || '—'} — {r.to_time || '—'}</td>
                         <td style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.reason}</td>
                         <td>{r.tl_action === 'APPROVE' ? <span className="ess-approved-tick">✅</span> : '—'}</td>
@@ -238,13 +256,14 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
               <div className="ess-table-wrap">
                 <table className="ess-table">
                   <thead><tr>
-                    <th>Employee</th><th>Date</th><th>Shift</th><th>In</th><th>Out</th><th>Att Status</th><th>Reason</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
+                    <th>Employee</th><th>Date</th><th>Applied Date &amp; Time</th><th>Shift</th><th>In</th><th>Out</th><th>Att Status</th><th>Reason</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
                   </tr></thead>
                   <tbody>
                     {attRecords.map(r => (
                       <tr key={r.id}>
                         <td><strong>{r.employee?.full_name}</strong></td>
                         <td>{fmt(r.att_date)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                         <td>{r.shift}</td>
                         <td>{r.shift_in || '—'}</td>
                         <td>{r.shift_out || '—'}</td>
@@ -268,14 +287,18 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
             ) : (
               <div className="ess-table-wrap">
                 <table className="ess-table">
-                  <thead><tr><th>Employee</th><th>Type</th><th>Subject</th><th>Dates</th><th>Status</th><th>Doc</th></tr></thead>
+                  <thead><tr><th>Employee</th><th>Type</th><th>Subject</th><th>Dates</th><th>Applied Date &amp; Time</th><th>Status</th><th>Doc</th></tr></thead>
                   <tbody>
                     {allLeaves.map(l => (
                       <tr key={l.id}>
                         <td><strong>{l.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{l.employee?.department}</div></td>
                         <td><span className="ess-type-chip">{l.leave_type}</span></td>
                         <td>{l.subject}</td>
-                        <td style={{ whiteSpace: 'nowrap' }}>{fmt(l.from_date)} → {fmt(l.to_date)}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <div>{fmt(l.from_date)} → {fmt(l.to_date)}</div>
+                          <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
                         <td><StatusBadge status={l.status} /></td>
                         <td>{l.document_url ? <a href={l.document_url} target="_blank" rel="noreferrer">📎</a> : '—'}</td>
                       </tr>
@@ -308,6 +331,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
           title={`Final Approval — ${modal.item.employee?.full_name}`}
           apiUrl={`/api/leave/${modal.item.id}/admin-action`}
           details={[
+            { label: 'Applied At', value: fmtDateTime(modal.item.created_at) },
             { label: 'Leave Type', value: modal.item.leave_type },
             { label: 'From', value: fmt(modal.item.from_date) },
             { label: 'To', value: fmt(modal.item.to_date) },

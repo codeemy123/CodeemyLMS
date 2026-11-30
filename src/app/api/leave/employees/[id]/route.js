@@ -98,9 +98,13 @@ export const DELETE = leaveAdminAuthenticated(async (request, { params }, actor,
   if (target.id === actor.id)
     throw new ApiError(400, 'You cannot delete your own account.');
 
-  await db.employees.delete({ where: { id } });
+  // Soft delete preserves all historical attendance records, leave history, and approvals
+  await db.employees.update({
+    where: { id },
+    data: { status: 'DELETED', updated_at: new Date() },
+  });
   return {
     success: true,
-    message: `Deleted employee ${target.full_name} (${target.email}).`,
+    message: `Deleted employee ${target.full_name} (${target.email}). Historical attendance and leave records preserved.`,
   };
 }, ALLOWED_ADMIN_ROLES);

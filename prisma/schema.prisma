@@ -178,6 +178,12 @@ model employee_attendance {
   @@index([status], map: "idx_att_status")
 }
 
+model leave_organization_settings {
+  key        String   @id @db.VarChar(100)
+  value      Json
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
 // ─── End Leave Management System ──────────────────────────────────────────────
 
 model announcements {

@@ -101,18 +101,34 @@ function allowedIps(env) {
  * @throws {ApiError} 403 when IP does not match
  * @throws {ApiError} 503 when env var is missing in production (misconfiguration)
  */
-export function assertCompanyWifi(request, env = process.env) {
-  const allowed = allowedIps(env);
+export async function assertCompanyWifi(request, env = process.env) {
+  let allowed = [];
+  try {
+    const { getDynamicAttendanceIps } = await import('./organization-settings.js');
+    const dynamic = await getDynamicAttendanceIps();
+    if (Array.isArray(dynamic) && dynamic.length > 0) {
+      allowed = dynamic
+        .map(item => (typeof item === 'string' ? item.trim() : item?.ip?.trim()))
+        .filter(Boolean);
+    }
+  } catch {
+    // Fall back to env var
+  }
+
+  if (allowed.length === 0) {
+    allowed = allowedIps(env);
+  }
+
   const isProduction = env.NODE_ENV === 'production';
 
-  // Fail-secure: production with no COMPANY_PUBLIC_IP configured → block
+  // Fail-secure: production with no IP configured → block
   if (allowed.length === 0) {
     if (isProduction) {
       // Log a clear error so it shows in NSSM service logs
       console.error(
         '[SECURITY] COMPANY_PUBLIC_IP is not configured. ' +
         'All attendance submissions are blocked until this is set. ' +
-        'Add COMPANY_PUBLIC_IP=103.114.211.213 to the VPS .env.local file.'
+        'Configure attendance IPs in Admin Dashboard or add COMPANY_PUBLIC_IP to .env.local.'
       );
       throw new ApiError(
         503,

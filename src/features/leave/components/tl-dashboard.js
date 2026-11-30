@@ -20,6 +20,19 @@ function StatusBadge({ status }) {
 }
 
 function fmt(d) { return d ? new Date(d).toLocaleDateString('en-IN') : '—'; }
+function fmtDateTime(d) {
+  if (!d) return '—';
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return '—';
+  return dt.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
 
 /* ─── Generic Action Modal (works for Leave, Permission/OD, Attendance) ─── */
 function ActionModal({ title, details, apiUrl, onClose, onDone }) {
@@ -172,7 +185,7 @@ export default function TLDashboard({ actor }) {
         </div>
       </header>
 
-      <div style={{ padding: '24px 32px', flex: 1 }}>
+      <div className="ess-dashboard-content">
         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#1e293b', margin: '0 0 20px' }}>Team Approval Dashboard</h1>
 
         {/* Tabs */}
@@ -201,7 +214,7 @@ export default function TLDashboard({ actor }) {
                 <div className="ess-table-wrap">
                   <table className="ess-table">
                     <thead><tr>
-                      <th>Employee</th><th>Leave Type</th><th>Subject</th><th>From</th><th>To</th><th>Applied</th><th>Action</th>
+                      <th>Employee</th><th>Leave Type</th><th>Subject</th><th>Leave Dates</th><th>Applied Date &amp; Time</th><th>Action</th>
                     </tr></thead>
                     <tbody>
                       {leaves.map(l => (
@@ -209,9 +222,11 @@ export default function TLDashboard({ actor }) {
                           <td><strong>{l.employee?.full_name}</strong><div style={{ fontSize: 11, color: '#64748b' }}>{l.employee?.department}</div></td>
                           <td><span className="ess-type-chip">{l.leave_type}</span></td>
                           <td>{l.subject}</td>
-                          <td>{fmt(l.from_date)}</td>
-                          <td>{fmt(l.to_date)}</td>
-                          <td>{fmt(l.created_at)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <div>{fmt(l.from_date)} → {fmt(l.to_date)}</div>
+                            <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
                           <td><button className="ess-btn primary sm" onClick={() => openLeaveModal(l)}>Review →</button></td>
                         </tr>
                       ))}
@@ -229,7 +244,7 @@ export default function TLDashboard({ actor }) {
                 <div className="ess-table-wrap">
                   <table className="ess-table">
                     <thead><tr>
-                      <th>Employee</th><th>Type</th><th>Day Type</th><th>From</th><th>To</th><th>From Time</th><th>To Time</th><th>Reason</th><th>Action</th>
+                      <th>Employee</th><th>Type</th><th>Day Type</th><th>From</th><th>To</th><th>Applied Date &amp; Time</th><th>From Time</th><th>To Time</th><th>Reason</th><th>Action</th>
                     </tr></thead>
                     <tbody>
                       {permRecords.map(r => (
@@ -239,6 +254,7 @@ export default function TLDashboard({ actor }) {
                           <td>{r.day_type}</td>
                           <td>{fmt(r.from_date)}</td>
                           <td>{fmt(r.to_date)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                           <td>{r.from_time || '—'}</td>
                           <td>{r.to_time || '—'}</td>
                           <td style={{ maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.reason}</td>
@@ -259,13 +275,14 @@ export default function TLDashboard({ actor }) {
                 <div className="ess-table-wrap">
                   <table className="ess-table">
                     <thead><tr>
-                      <th>Employee</th><th>Date</th><th>Shift</th><th>Shift In</th><th>Shift Out</th><th>Req In</th><th>Req Out</th><th>Att Status</th><th>Reason</th><th>Action</th>
+                      <th>Employee</th><th>Date</th><th>Applied Date &amp; Time</th><th>Shift</th><th>Shift In</th><th>Shift Out</th><th>Req In</th><th>Req Out</th><th>Att Status</th><th>Reason</th><th>Action</th>
                     </tr></thead>
                     <tbody>
                       {attRecords.map(r => (
                         <tr key={r.id}>
                           <td><strong>{r.employee?.full_name}</strong></td>
                           <td>{fmt(r.att_date)}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 12, color: '#1e293b' }}>{fmtDateTime(r.created_at)}</strong></td>
                           <td>{r.shift}</td>
                           <td>{r.shift_in || '—'}</td>
                           <td>{r.shift_out || '—'}</td>
@@ -302,6 +319,7 @@ export default function TLDashboard({ actor }) {
           title={`Review Leave — ${modal.item.employee?.full_name}`}
           apiUrl={`/api/leave/${modal.item.id}/tl-action`}
           details={[
+            { label: 'Applied At', value: fmtDateTime(modal.item.created_at) },
             { label: 'Leave Type', value: modal.item.leave_type },
             { label: 'From', value: fmt(modal.item.from_date) },
             { label: 'To', value: fmt(modal.item.to_date) },

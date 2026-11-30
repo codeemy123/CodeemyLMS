@@ -62,8 +62,14 @@
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.18), transparent);
 }
+.ess-topbar-brand {
+  display: flex;
+  align-items: center;
+}
 .ess-topbar-brand img {
   height: 36px;
+  max-width: 140px;
+  object-fit: contain;
   filter: brightness(0) invert(1);
   drop-shadow: 0 2px 8px rgba(0,0,0,.3);
 }
@@ -77,6 +83,7 @@
   font-weight: 700;
   letter-spacing: .01em;
   color: rgba(255,255,255,.95);
+  white-space: nowrap;
 }
 .ess-topbar-role {
   font-size: 10px;
@@ -89,6 +96,7 @@
   border-radius: 20px;
   color: rgba(255,255,255,.95);
   backdrop-filter: blur(4px);
+  white-space: nowrap;
 }
 .ess-signout-btn {
   background: rgba(255,255,255,.12);
@@ -102,6 +110,7 @@
   transition: all .2s ease;
   backdrop-filter: blur(4px);
   letter-spacing: .02em;
+  white-space: nowrap;
 }
 .ess-signout-btn:hover {
   background: rgba(255,255,255,.24);
@@ -688,15 +697,24 @@
 /* ── Tabs ── */
 .ess-tabs {
   display: flex;
-  gap: 0;
+  gap: 4px;
   border-bottom: 2px solid var(--ess-border);
   margin-bottom: 22px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 2px;
+}
+.ess-tabs::-webkit-scrollbar {
+  display: none;
 }
 .ess-tab {
   background: none;
   border: none;
-  padding: 10px 22px;
+  padding: 10px 20px;
   font-size: 13px;
   font-weight: 700;
   color: var(--ess-text-muted);
@@ -704,6 +722,7 @@
   border-bottom: 2.5px solid transparent;
   margin-bottom: -2px;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all .15s;
   font-family: inherit;
   letter-spacing: .01em;
@@ -715,6 +734,64 @@
 .ess-tab:hover:not(.active) {
   color: var(--ess-text-primary);
   background: #f5f3ff;
+}
+
+/* ── Sub Navigation Tabs (for multi-section managers) ── */
+.ess-subtabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 2px solid var(--ess-border);
+  margin-bottom: 20px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.ess-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Dashboard Content Container ── */
+.ess-dashboard-content {
+  padding: 24px 32px;
+  flex: 1;
+  width: 100%;
+  max-width: 1400px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+/* ── Mobile Navigation Bar (Employee ESS) ── */
+.ess-mobile-nav {
+  display: none;
+}
+.ess-mobile-nav-btn {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--ess-border);
+  background: var(--ess-surface);
+  color: var(--ess-text-primary);
+  cursor: pointer;
+  transition: all .15s ease;
+  white-space: nowrap;
+  font-family: inherit;
+}
+.ess-mobile-nav-btn.active {
+  background: var(--ess-accent);
+  color: #fff;
+  border-color: var(--ess-accent);
+  box-shadow: 0 2px 8px var(--ess-accent-glow);
+}
+.ess-mobile-nav-btn.action {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: #fff;
+  border: none;
+  box-shadow: 0 2px 8px rgba(79,70,229,.25);
 }
 
 /* ── Detail Row ── */
@@ -732,10 +809,109 @@
 /* ── Responsive ── */
 @media (max-width: 768px) {
   .ess-sidebar { display: none; }
-  .ess-content { padding: 16px; }
+  .ess-content { padding: 14px 12px !important; }
+  .ess-dashboard-content { padding: 14px 12px !important; }
   .ess-form-row.two-col { flex-direction: column; }
-  .ess-stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .ess-stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
   .ess-dashboard-row { flex-direction: column; }
+
+  /* Topbar mobile */
+  .ess-topbar {
+    height: 54px !important;
+    padding: 0 12px !important;
+    gap: 8px !important;
+  }
+  .ess-topbar-brand {
+    flex-shrink: 0;
+  }
+  .ess-topbar-brand img {
+    height: 24px !important;
+    width: auto !important;
+    max-width: 105px !important;
+    object-fit: contain !important;
+  }
+  .ess-topbar-right {
+    gap: 6px !important;
+    flex-shrink: 1;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .ess-topbar-name {
+    font-size: 11px !important;
+    max-width: 85px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+  }
+  .ess-topbar-role {
+    font-size: 9px !important;
+    padding: 2px 6px !important;
+    letter-spacing: .02em !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .ess-signout-btn {
+    padding: 4px 8px !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Tabs mobile */
+  .ess-tabs, .ess-subtabs {
+    gap: 4px;
+    margin-bottom: 16px;
+    padding-bottom: 2px;
+  }
+  .ess-tab {
+    padding: 8px 14px;
+    font-size: 12px;
+  }
+
+  /* Mobile quick nav */
+  .ess-mobile-nav {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 0 14px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+  .ess-mobile-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Modals mobile */
+  .ess-modal-overlay {
+    padding: 10px !important;
+  }
+  .ess-modal {
+    max-height: 94vh !important;
+    border-radius: 14px !important;
+  }
+  .ess-modal-header {
+    padding: 14px 16px !important;
+  }
+  .ess-modal-header h2 {
+    font-size: 16px !important;
+  }
+  .ess-form {
+    padding: 14px 16px !important;
+    gap: 12px !important;
+  }
+
+  /* Table mobile */
+  .ess-table-wrap {
+    border-radius: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ess-table th, .ess-table td {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
 }
 
 /* ── Leave Balance Card ── */

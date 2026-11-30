@@ -85,7 +85,7 @@ test('employees API supports team_name and employee deletion', () => {
   assert.ok(listRoute.includes('team_name: emp.phone ||'));
   assert.ok(patchRoute.includes('export const DELETE'));
   assert.ok(patchRoute.includes('body.teamName'));
-  assert.ok(patchRoute.includes('db.employees.delete'));
+  assert.ok(patchRoute.includes("status: 'DELETED'"));
 });
 
 test('leave-auth blocks inactive employees even with an existing session cookie', () => {

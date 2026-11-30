@@ -8,6 +8,7 @@ const ALLOWED_ADMIN_ROLES = [...HR_ROLES, ...MANAGER_ROLES];
 
 export const GET = leaveAdminAuthenticated(async (_req, _ctx, _actor, db) => {
   const rows = await db.employees.findMany({
+    where: { status: { not: 'DELETED' } },
     orderBy: [{ emp_role: 'asc' }, { full_name: 'asc' }],
     select: {
       id: true,
