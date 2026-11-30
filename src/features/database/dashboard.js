@@ -407,7 +407,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
     {
       label: 'Total Courses',
       value: data?.courses?.length,
-      detail: 'Academy course library',
+      detail: 'Organization course library',
       icon: BookOpen,
       page: 'Courses',
       tone: 'violet',
@@ -423,7 +423,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
     {
       label: 'Total Students',
       value: people.filter((person) => person.role === 'STUDENT').length,
-      detail: 'Active academy learners',
+      detail: 'Active organization learners',
       icon: Users,
       page: 'Students',
       tone: 'green',
@@ -431,7 +431,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
     {
       label: 'Offline Enrollment Requests',
       value: data?.approvalCount,
-      detail: 'Awaiting academy review',
+      detail: 'Awaiting organization review',
       icon: Bell,
       page: 'Account Approvals',
       tone: 'amber',
@@ -443,12 +443,12 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
     <div className="admin-command-dashboard">
       <section className="admin-command-welcome">
         <div>
-          <span className="admin-command-overline">Academy control centre</span>
-          <h2>👋 Welcome, {actor?.full_name || 'CodeEmy Admin'}</h2>
-          <p>Keep your courses, people, classes and academy activity in one place.</p>
+          <span className="admin-command-overline">Organization control centre</span>
+          <h2><span className="admin-waving-hand" aria-hidden="true">👋</span> Welcome, {actor?.full_name || 'CodeEmy Admin'}</h2>
+          <p>Keep your courses, people, classes and organization activity in one place.</p>
         </div>
         <div className="admin-command-institute">
-          <span>Institute name</span>
+          <span>Organization name</span>
           <strong>CodeEmy Technologies</strong>
         </div>
       </section>
@@ -460,7 +460,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
         </div>
       ) : null}
 
-      <section className="admin-command-metrics" aria-label="Academy totals">
+      <section className="admin-command-metrics" aria-label="Organization totals">
         {metrics.map((metric) => {
           const Icon = metric.icon;
           return (
@@ -502,7 +502,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
                   </span>
                   <span className="admin-command-session-info">
                     <strong>{session.title || 'Live class'}</strong>
-                    <span>{session.batches?.name || 'Academy batch'} · {formatSessionDate(session.start_at)}</span>
+                    <span>{session.batches?.name || 'Organization batch'} · {formatSessionDate(session.start_at)}</span>
                   </span>
                   <ChevronRight size={19} />
                 </button>
@@ -520,7 +520,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
             <div className="admin-command-panel-head compact">
               <div>
                 <span className="admin-command-overline">Quick actions</span>
-                <h2>Manage your academy</h2>
+                <h2>Manage your organization</h2>
               </div>
             </div>
             <div className="admin-command-quick-actions">
@@ -544,7 +544,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
               <button className="admin-command-notification" type="button" key={notification.id} onClick={() => go('Notifications')}>
                 <span className={`admin-command-notification-icon ${notification.is_read ? 'read' : ''}`}><Bell size={18} /></span>
                 <span>
-                  <b>{notification.title || 'Academy update'} {!notification.is_read ? <em>New</em> : null}</b>
+                  <b>{notification.title || 'Organization update'} {!notification.is_read ? <em>New</em> : null}</b>
                   <span>{notification.message || 'A new update is available in your workspace.'}</span>
                   <small>{formatRelativeTime(notification.created_at)}</small>
                 </span>
@@ -553,7 +553,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
               <div className="admin-command-empty notification-empty">
                 <Bell size={25} />
                 <strong>All caught up</strong>
-                <span>New academy activity will appear here.</span>
+                <span>New organization activity will appear here.</span>
               </div>
             )}
           </div>

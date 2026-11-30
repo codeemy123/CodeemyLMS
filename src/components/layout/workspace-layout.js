@@ -716,7 +716,7 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
   const titles = {
     Dashboard:
       role === 'Admin'
-        ? 'Academy overview'
+        ? 'Organization overview'
         : actor
           ? `${dashboardGreeting || 'Welcome back'}, ${actor.full_name || 'there'} 👋`
           : 'Your workspace',
