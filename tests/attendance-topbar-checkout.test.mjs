@@ -30,19 +30,19 @@ test('Employee, TL, and HR dashboards use AttendanceTopbarWidget in topbar', () 
   }
 });
 
-test('Attendance apply route auto-approves daily check-in so no TL action is pending', () => {
+test('Attendance apply route routes employee/intern requests to TL review', () => {
   const code = read('src/app/api/leave/attendance/apply/route.js');
   assert.ok(code.includes('approvalStatus'), 'Must calculate approval status');
-  assert.ok(code.includes("'APPROVED'"), 'Must grant APPROVED for daily check-in');
   assert.ok(code.includes('initialEmployeeRequestStatus(actor)'), 'Must retain initialEmployeeRequestStatus compatibility');
 });
 
-test('Attendance pending routes auto-resolve check-in records to APPROVED', () => {
+test('Attendance pending routes require authorized reviewers and query pending records', () => {
   const hrCode = read('src/app/api/leave/attendance/pending/hr/route.js');
-  assert.ok(hrCode.includes("status: 'APPROVED'"), 'HR pending route must auto-resolve attendance check-ins');
+  assert.ok(hrCode.includes('PENDING_HR'), 'HR pending route must query PENDING_HR records');
 
   const tlCode = read('src/app/api/leave/attendance/pending/tl/route.js');
-  assert.ok(tlCode.includes("status: 'APPROVED'"), 'TL pending route must auto-resolve attendance check-ins');
+  assert.ok(tlCode.includes('buildTLEmployeeFilter'), 'TL pending route must filter by TL employee scope');
+  assert.ok(tlCode.includes('PENDING_TL'), 'TL pending route must query PENDING_TL records');
 });
 
 test('Attendance today and checkout endpoints are defined and secured', () => {
@@ -55,7 +55,7 @@ test('Attendance today and checkout endpoints are defined and secured', () => {
   assert.ok(checkoutCode.includes('leaveAuthenticated'), 'checkout route must be leaveAuthenticated');
   assert.ok(checkoutCode.includes('assertOrigin'), 'checkout route must assert origin');
   assert.ok(checkoutCode.includes('shift_out'), 'checkout route must record shift_out');
-  assert.ok(checkoutCode.includes("status: 'APPROVED'"), 'checkout route must mark status as APPROVED');
+  assert.ok(checkoutCode.includes('initialEmployeeRequestStatus(actor)'), 'checkout route must use initialEmployeeRequestStatus');
 });
 
 test('Time duration formatting behaves accurately', () => {

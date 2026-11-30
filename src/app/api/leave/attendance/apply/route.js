@@ -43,8 +43,8 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
     date.getUTCFullYear() === todayIST.getUTCFullYear()
   );
 
-  // Daily attendance check-ins are automatically APPROVED so employees are marked present without requiring TL action.
-  const approvalStatus = (isToday || att_status === 'PRESENT' || !att_status) ? 'APPROVED' : initialEmployeeRequestStatus(actor);
+  // Employee / intern attendance enters TL review (PENDING_TL). TL / HR attendances enter Admin review (PENDING_ADMIN).
+  const approvalStatus = initialEmployeeRequestStatus(actor);
 
   // Upsert by [employee_id, att_date]
   const existing = await db.employee_attendance.findFirst({
@@ -64,7 +64,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
     request_out: request_out || (existing ? existing.request_out : null),
     att_status: att_status || (existing ? existing.att_status : 'PRESENT'),
     reason: (reason && reason.trim()) || (existing ? existing.reason : 'Office Check-In'),
-    status: approvalStatus,
+    status: existing && existing.status === 'APPROVED' ? 'APPROVED' : approvalStatus,
     updated_at: new Date(),
   };
 

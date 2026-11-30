@@ -1,6 +1,7 @@
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { getLogoutReportType, validateReportPayload, isWithin24Hours, getTodayISTDate, getTodayISTString } from '@/lib/server/logout-reports';
+import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 function formatCurrentISTTime() {
@@ -90,7 +91,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
     if (todayAtt && !todayAtt.shift_out) {
       await db.employee_attendance.update({
         where: { id: todayAtt.id },
-        data: { shift_out: nowISTTime, status: 'APPROVED', updated_at: new Date() },
+        data: { shift_out: nowISTTime, updated_at: new Date() },
       });
     } else if (!todayAtt) {
       await db.employee_attendance.create({
@@ -102,7 +103,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
           shift_out: nowISTTime,
           att_status: 'PRESENT',
           reason: 'Daily Logout Attendance',
-          status: 'APPROVED',
+          status: initialEmployeeRequestStatus(actor),
           created_at: new Date(),
           updated_at: new Date(),
         },

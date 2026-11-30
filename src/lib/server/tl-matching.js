@@ -51,7 +51,7 @@ export function buildTLEmployeeFilter(actor) {
     conditions.push({ phone: { equals: 'Sales', mode: 'insensitive' } });
     conditions.push({
       AND: [
-        { emp_role: { in: ['BDA_INTERN', 'BDE_FULLTIME', 'SR_BDE', 'TRAINING_INTERN', 'PROBATION'] } },
+        { emp_role: { in: ['BDA_INTERN', 'BDE_FULLTIME', 'SR_BDE', 'TRAINING_INTERN', 'PROBATION', 'INTERN'] } },
         { OR: [{ department: { equals: 'Sales', mode: 'insensitive' } }, { department: null }] },
       ],
     });
@@ -62,7 +62,7 @@ export function buildTLEmployeeFilter(actor) {
     conditions.push({ phone: { equals: 'Marketing', mode: 'insensitive' } });
     conditions.push({
       AND: [
-        { emp_role: { in: ['LGA_INTERN', 'LGE_FULLTIME', 'SR_LGE', 'TRAINING_INTERN', 'PROBATION'] } },
+        { emp_role: { in: ['LGA_INTERN', 'LGE_FULLTIME', 'SR_LGE', 'TRAINING_INTERN', 'PROBATION', 'INTERN'] } },
         { OR: [{ department: { equals: 'Marketing', mode: 'insensitive' } }, { department: null }] },
       ],
     });
@@ -73,7 +73,7 @@ export function buildTLEmployeeFilter(actor) {
     conditions.push({ phone: { equals: 'HR', mode: 'insensitive' } });
     conditions.push({
       AND: [
-        { emp_role: { in: ['TRAINING_INTERN', 'PROBATION'] } },
+        { emp_role: { in: ['TRAINING_INTERN', 'PROBATION', 'INTERN'] } },
         { OR: [{ department: { equals: 'HR', mode: 'insensitive' } }, { department: null }] },
       ],
     });
@@ -122,6 +122,12 @@ export function canTLReviewEmployee(actor, employee) {
   const empRole = norm(employee.emp_role);
   const actorRole = actor.emp_role;
 
+  // If both actor and employee belong to specific different named teams,
+  // they cannot cross-review each other (unless direct team_leader_id match above)
+  if (actorTeam && empTeam && actorTeam !== 'none' && empTeam !== 'none' && actorTeam !== empTeam) {
+    return false;
+  }
+
   // 2. Team match
   if (actorTeam && (actorTeam === empTeam || actorTeam === empDept)) return true;
   if (empTeam && (empTeam === actorDept || empTeam === actorTeam)) return true;
@@ -133,18 +139,18 @@ export function canTLReviewEmployee(actor, employee) {
   if (['TL_SALES', 'SR_TL_SALES'].includes(actorRole)) {
     if (empDept === 'sales' || empTeam === 'sales') return true;
     if (['bda_intern', 'bde_fulltime', 'sr_bde'].includes(empRole)) return true;
-    if (['training_intern', 'probation'].includes(empRole) && (!empDept || empDept === 'sales')) return true;
+    if (['training_intern', 'probation', 'intern'].includes(empRole) && (!empDept || empDept === 'sales')) return true;
   }
 
   if (['TL_MARKETING', 'SR_TL_MARKETING'].includes(actorRole)) {
     if (empDept === 'marketing' || empTeam === 'marketing') return true;
     if (['lga_intern', 'lge_fulltime', 'sr_lge'].includes(empRole)) return true;
-    if (['training_intern', 'probation'].includes(empRole) && (!empDept || empDept === 'marketing')) return true;
+    if (['training_intern', 'probation', 'intern'].includes(empRole) && (!empDept || empDept === 'marketing')) return true;
   }
 
   if (actorRole === 'HR_TL') {
     if (empDept === 'hr' || empTeam === 'hr') return true;
-    if (['training_intern', 'probation'].includes(empRole) && (!empDept || empDept === 'hr')) return true;
+    if (['training_intern', 'probation', 'intern'].includes(empRole) && (!empDept || empDept === 'hr')) return true;
   }
 
   // 5. General TL with no department/team restrictions can review any employee

@@ -115,11 +115,21 @@ test('canTLReviewEmployee correctly authorizes TLs, Teams, and Departments', () 
     team_leader_id: null,
   };
 
+  const spartansMember = {
+    id: 'emp-spartans-1',
+    full_name: 'Leonidas',
+    department: 'Sales',
+    phone: 'Spartans',
+    emp_role: 'TRAINING_INTERN',
+    team_leader_id: null,
+  };
+
   // TL testers
   const marketingTL = { id: 'tl-mkt', emp_role: 'TL_MARKETING', department: 'Marketing' };
   const salesTL = { id: 'tl-sales', emp_role: 'TL_SALES', department: 'Sales' };
   const generalTL = { id: 'tl-tester11', emp_role: 'TEAM_LEADER' };
   const phoenixTL = { id: 'tl-phx', emp_role: 'TEAM_LEADER', phone: 'Phoenix' };
+  const spartansTL = { id: 'tl-spartans', emp_role: 'TEAM_LEADER', phone: 'Spartans' };
   const adminActor = { id: 'admin-1', emp_role: 'ADMIN' };
   const hrActor = { id: 'hr-1', emp_role: 'HR' };
 
@@ -135,8 +145,11 @@ test('canTLReviewEmployee correctly authorizes TLs, Teams, and Departments', () 
   assert.equal(canTLReviewEmployee(generalTL, salesIntern), true, 'General TL reviews Sales intern');
   assert.equal(canTLReviewEmployee(marketingTL, salesIntern), false, 'Marketing TL cannot review Sales intern');
 
-  // Phoenix Member can be reviewed by:
+  // Phoenix Member can be reviewed by Phoenix TL, but not Spartans TL:
   assert.equal(canTLReviewEmployee(phoenixTL, phoenixMember), true, 'Phoenix TL reviews Phoenix member');
+  assert.equal(canTLReviewEmployee(spartansTL, phoenixMember), false, 'Spartans TL cannot review Phoenix member');
+  assert.equal(canTLReviewEmployee(spartansTL, spartansMember), true, 'Spartans TL reviews Spartans member');
+  assert.equal(canTLReviewEmployee(phoenixTL, spartansMember), false, 'Phoenix TL cannot review Spartans member');
   assert.equal(canTLReviewEmployee(generalTL, phoenixMember), true, 'General TL reviews Phoenix member');
 
   // Self review is always blocked:

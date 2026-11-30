@@ -1,6 +1,7 @@
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { getTodayISTDate, getTodayISTString, getLogoutReportType } from '@/lib/server/logout-reports';
+import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 function formatCurrentISTTime() {
@@ -61,7 +62,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
         shift_out: shift_out,
         att_status: 'PRESENT',
         reason: 'Office Attendance',
-        status: 'APPROVED',
+        status: initialEmployeeRequestStatus(actor),
         created_at: new Date(),
         updated_at: new Date(),
       },
@@ -72,7 +73,6 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       where: { id: existing.id },
       data: {
         shift_out: shift_out,
-        status: 'APPROVED',
         updated_at: new Date(),
       },
       select: { id: true, status: true, att_date: true, shift_in: true, shift_out: true },
