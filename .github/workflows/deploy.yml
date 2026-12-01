@@ -74,6 +74,16 @@ jobs:
           EOF
           chmod 600 ~/.ssh/config 2>/dev/null || true
 
+      - name: Clean up old VPS releases and free disk space
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          set -e
+          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < scripts/cleanup-vps-disk.ps1
+
       - name: Prepare production release
         id: release
         env:
