@@ -62,7 +62,7 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           for i in 1 2 3 4 5; do
-            ssh-keyscan -trsa,ed25519 -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null && break || sleep 3
+            ssh-keyscan -T 15 -p "$DEPLOY_PORT" "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null && break || sleep 5
           done
           cat << 'EOF' > ~/.ssh/config
           Host *
@@ -73,6 +73,7 @@ jobs:
             ConnectTimeout 60
           EOF
           chmod 600 ~/.ssh/config 2>/dev/null || true
+          sleep 5
 
       - name: Clean up old VPS releases and free disk space
         env:
@@ -80,9 +81,16 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
-          set -e
-          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < scripts/cleanup-vps-disk.ps1
+          for attempt in 1 2 3 4; do
+            ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < scripts/cleanup-vps-disk.ps1
+            rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            [ "$rc" -ne 255 ] && exit "$rc"
+            echo "SSH connection reset (exit 255) on attempt $attempt; retrying in 10s..."
+            sleep 10
+          done
+          exit 255
 
       - name: Prepare production release
         id: release
@@ -92,14 +100,20 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
           set -o pipefail
-          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\LMS\Backend\Deployments\scripts\prepare-release.ps1"' 2>&1 | tee prepare_output.txt
-          ssh_exit=${PIPESTATUS[0]}
-
-          if [ $ssh_exit -ne 0 ]; then
-            echo "SSH command exited with code $ssh_exit."
-            exit $ssh_exit
-          fi
+          for attempt in 1 2 3 4; do
+            ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\LMS\Backend\Deployments\scripts\prepare-release.ps1"' 2>&1 | tee prepare_output.txt
+            ssh_exit=${PIPESTATUS[0]}
+            if [ "$ssh_exit" -eq 0 ]; then
+              break
+            fi
+            if [ "$ssh_exit" -ne 255 ] || [ "$attempt" -eq 4 ]; then
+              echo "SSH command exited with code $ssh_exit."
+              exit "$ssh_exit"
+            fi
+            echo "SSH connection reset (exit 255) on attempt $attempt; retrying in 10s..."
+            sleep 10
+          done
 
           release_id=$(sed -n 's/^Release ID: //p' prepare_output.txt | tail -n 1)
 
@@ -131,8 +145,24 @@ jobs:
             printf '$env:DATABASE_URL = $__dbConfig.runtimeUrl\n$env:MIGRATION_DATABASE_URL = $__dbConfig.migrationUrl\n'
             cat scripts/predeploy-db.ps1
             printf '\n} catch { Write-Error $_; exit 1 }\n'
-          } | ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -"
+          } > predeploy_cmd.ps1
+
+          set +e
+          for attempt in 1 2 3 4; do
+            ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < predeploy_cmd.ps1
+            rc=$?
+            if [ "$rc" -eq 0 ]; then
+              rm -f predeploy_cmd.ps1
+              exit 0
+            fi
+            if [ "$rc" -ne 255 ] || [ "$attempt" -eq 4 ]; then
+              rm -f predeploy_cmd.ps1
+              exit "$rc"
+            fi
+            echo "SSH connection reset (exit 255) on attempt $attempt; retrying in 10s..."
+            sleep 10
+          done
 
       - name: Deploy production release
         env:
@@ -141,10 +171,16 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           RELEASE_ID: ${{ steps.release.outputs.release_id }}
         run: |
-          set -e
-
-          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\LMS\Backend\Deployments\scripts\deploy.ps1 -ReleaseId $RELEASE_ID"
+          for attempt in 1 2 3 4; do
+            ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\LMS\Backend\Deployments\scripts\deploy.ps1 -ReleaseId $RELEASE_ID"
+            rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            [ "$rc" -ne 255 ] && exit "$rc"
+            echo "SSH connection reset (exit 255) on attempt $attempt; retrying in 10s..."
+            sleep 10
+          done
+          exit 255
 
       - name: Sync latest code, build, and restart LMSBackend
         env:
@@ -152,7 +188,14 @@ jobs:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
         run: |
-          set -e
-          ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < scripts/sync-vps.ps1
+          for attempt in 1 2 3 4; do
+            ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < scripts/sync-vps.ps1
+            rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            [ "$rc" -ne 255 ] && exit "$rc"
+            echo "SSH connection reset (exit 255) on attempt $attempt; retrying in 10s..."
+            sleep 10
+          done
+          exit 255
 
