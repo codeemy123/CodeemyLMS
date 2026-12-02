@@ -552,6 +552,11 @@ export default function AdminManageUsers() {
                         Phone Number <ArrowUpDown size={13} />
                       </button>
                     </th>
+                    <th>
+                      <button type="button" className="users-sort-btn" onClick={() => toggleSort('email')}>
+                        Email <ArrowUpDown size={13} />
+                      </button>
+                    </th>
                     <th>Batches</th>
                     <th>
                       <button type="button" className="users-sort-btn" onClick={() => toggleSort('created_at')}>
@@ -571,13 +576,13 @@ export default function AdminManageUsers() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="users-empty-cell">
+                  <td colSpan={activeTab === 'STUDENT' ? 8 : activeTab === 'MENTOR' ? 7 : 6} className="users-empty-cell">
                     Loading users…
                   </td>
                 </tr>
               ) : pagedUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="users-empty-cell">
+                  <td colSpan={activeTab === 'STUDENT' ? 8 : activeTab === 'MENTOR' ? 7 : 6} className="users-empty-cell">
                     No {currentRoleLabel.toLowerCase()}s found.
                   </td>
                 </tr>
@@ -635,6 +640,7 @@ export default function AdminManageUsers() {
                       ) : (
                         <>
                           <td>{u.phone || '—'}</td>
+                          <td>{u.email || '—'}</td>
                           <td>{mappedBatches.length ? mappedBatches.join(', ') : 'Unmapped'}</td>
                           <td>{formatDateDMY(u.created_at)}</td>
                           <td>
