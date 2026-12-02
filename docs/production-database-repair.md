@@ -2,6 +2,8 @@
 
 Keep the production environment approval in place. This repair has not been run on production. The catalog audit is read-only and can be run against a restored database or, with authorized access, the production database.
 
+Use the [Windows VPS rehearsal runbook](windows-vps-schema-rehearsal.md) for the current restore-only verification.
+
 ## Findings
 
 - Prisma keeps the application field names for course thumbnails, assessment times, teacher experience, submission marks, and career application dates. The compatibility migration renames the historical physical columns only where the production name is absent. If both names or neither name exist, it stops and rolls back for review.

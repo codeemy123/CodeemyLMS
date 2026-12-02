@@ -718,7 +718,12 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
       role === 'Admin'
         ? 'Organization overview'
         : actor
-          ? `${dashboardGreeting || 'Welcome back'}, ${actor.full_name || 'there'} 👋`
+          ? (
+            <>
+              {`${dashboardGreeting || 'Welcome back'}, ${actor.full_name || 'there'} `}
+              <span className="admin-waving-hand" aria-hidden="true">👋</span>
+            </>
+          )
           : 'Your workspace',
     'My Courses': 'My courses',
     Mentor: 'Your mentor',
