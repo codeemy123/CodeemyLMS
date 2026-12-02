@@ -428,8 +428,11 @@ export async function removeAdminRecord(db, actor, entity, id) {
         )
           throw new ApiError(409, 'Assessment attempts exist. Answer options are locked.');
       }
+      if (entity === 'careers') {
+        await tx.career_applications.deleteMany({ where: { resource_id: id } });
+      }
       await tx.notifications.deleteMany({
-        where: { reference_id: id, type: { in: ['ANNOUNCEMENT', 'CLASS'] } },
+        where: { reference_id: id, type: { in: ['ANNOUNCEMENT', 'CLASS', 'CAREER'] } },
       });
       await tx[config.model].delete({ where: { id } });
       await tx.audit_logs.create({

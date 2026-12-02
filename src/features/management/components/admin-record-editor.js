@@ -281,6 +281,7 @@ export default function AdminRecordActions({
     <div className="admin-record-actions">
       {edit && (
         <button
+          type="button"
           className="btn secondary"
           aria-label={'Edit ' + config.label.toLowerCase() + ': ' + label}
           onClick={() => {
@@ -294,6 +295,7 @@ export default function AdminRecordActions({
       )}
       {remove && (
         <button
+          type="button"
           className="btn secondary admin-remove-button"
           aria-label={'Remove ' + config.label.toLowerCase() + ': ' + label}
           onClick={() => {
@@ -353,6 +355,7 @@ export default function AdminRecordActions({
                 {message && <p role="alert">{message}</p>}
                 <div className="admin-record-buttons">
                   <button
+                    type="button"
                     className="btn"
                     disabled={busy}
                     onClick={async () => {
@@ -367,7 +370,11 @@ export default function AdminRecordActions({
                           entity === 'people' ? 'Account access removed.' : 'Record removed.',
                         );
                       } catch (e) {
-                        setMessage(e.message);
+                        setMessage(
+                          e.message === 'This action is not allowed for your role.'
+                            ? 'Admin session required. If you signed in as a Student or Mentor in another tab, please sign in as Admin again.'
+                            : e.message,
+                        );
                       } finally {
                         setBusy(false);
                       }
@@ -376,6 +383,7 @@ export default function AdminRecordActions({
                     Confirm {entity === 'people' ? 'remove access' : 'remove'}
                   </button>
                   <button
+                    type="button"
                     className="btn secondary"
                     disabled={busy}
                     onClick={() => setRemoving(false)}
