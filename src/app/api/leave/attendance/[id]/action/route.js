@@ -49,7 +49,7 @@ export async function POST(request, context) {
         tl_note: note?.trim() || null,
         tl_reviewed_at: new Date(),
         tl_reviewed_by: actor.id,
-        status: action === 'APPROVE' ? 'PENDING_HR' : 'REJECTED',
+        status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
         updated_at: new Date(),
       };
     } else if (record.status === 'PENDING_HR' && (isHR || isManager)) {
