@@ -17,7 +17,7 @@ import MobileBottomNav from '@/components/layout/mobile-bottom-nav';
 import LegalFooter from '@/components/legal/legal-footer';
 import { useEffect, useState, useRef, useTransition } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { BookOpen, CalendarDays, X } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronLeft, X } from 'lucide-react';
 import { resolveWorkspaceRoute, workspaceHref } from '@/lib/routes';
 import { initialCourses, initialRows, initialStudents } from '@/data/mock/lms';
 import { WorkspaceContext } from '@/features/workspace/context/workspace-context';
@@ -832,6 +832,29 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
         )}
         <div className="content">
           <div className="eyebrow">
+            {(page !== 'Dashboard' || detail) && (
+              <button
+                type="button"
+                className="workspace-back-btn"
+                onClick={() => {
+                  if (detail) {
+                    go(page);
+                  } else if (
+                    typeof window !== 'undefined' &&
+                    window.history.length > 1 &&
+                    document.referrer &&
+                    document.referrer.startsWith(window.location.origin) &&
+                    !document.referrer.includes('/login')
+                  ) {
+                    window.history.back();
+                  } else {
+                    go('Dashboard');
+                  }
+                }}
+              >
+                <ChevronLeft size={14} /> Back
+              </button>
+            )}
             <button className="text-link" onClick={() => go('Dashboard')}>
               Workspace
             </button>{' '}

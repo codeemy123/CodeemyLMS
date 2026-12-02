@@ -1,6 +1,6 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
-import { FileText, Calendar, CheckCircle2, Clock, Edit3, Eye, Filter, RefreshCw, AlertCircle } from 'lucide-react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { FileText, Calendar, CheckCircle2, Clock, Edit3, Eye, Filter, RefreshCw, AlertCircle, Download, Trash2, Search } from 'lucide-react';
 import LogoutReportModal from './logout-report-modal';
 
 function fmtDate(d) {
@@ -308,20 +308,108 @@ export function SelfLogoutReportsView({ actor }) {
   );
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatMetricsPlain(report) {
+  const m = report.metrics || {};
+  if (report.report_type === 'SALES_EMP') {
+    return `Bookings: ${m.totalBookings || 0} | Total Rev: ₹${m.totalRevenue || 0} | Booked: ₹${m.bookedRevenue || 0} | Credited: ₹${m.creditedRevenue || 0}`;
+  }
+  if (report.report_type === 'SALES_TL') {
+    return `Team Present: ${m.todayTeamCount || 0} | Total Rev: ₹${m.totalRevenue || 0} | Booked: ${m.totalBookedCount || 0} (₹${m.totalBookedRevenue || 0})`;
+  }
+  if (report.report_type === 'MKT_EMP') {
+    return `Total Leads: ${m.totalLeadCount || 0} | Target: ${m.todayTarget || '—'} | Colleges: ${m.totalCollegeCount || 0} | Shortfall: ${m.todayLag || 'Nil'}`;
+  }
+  if (report.report_type === 'MKT_TL') {
+    return `Gen Leads: ${m.overallTodayGeneratedLeads || 0} | Team: ${m.totalTeamCount || 0} | WA: ${m.totalWhatsappLeads || 0} | Email: ${m.totalEmailLeads || 0}`;
+  }
+  return JSON.stringify(m);
+}
+
+function downloadLogoutReportsPdf(list, heading = 'Daily Logout Reports (Sales & Marketing)') {
+  if (!list || list.length === 0) return;
+  const win = window.open('', '_blank', 'width=980,height=740');
+  if (!win) {
+    window.alert('Please allow pop-ups in your browser to download the PDF report.');
+    return;
+  }
+  const rowsHtml = list
+    .map(
+      (r, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${escapeHtml(fmtDate(r.report_date))}</td>
+        <td><strong>${escapeHtml(r.employee?.full_name || 'Staff')}</strong><br/><small>${escapeHtml(r.employee?.department || '—')} · ${escapeHtml(r.employee?.phone || 'General')}</small></td>
+        <td>${escapeHtml(TYPE_BADGES[r.report_type]?.label || r.report_type)}</td>
+        <td>${escapeHtml(formatMetricsPlain(r))}</td>
+        <td>${escapeHtml(fmtDateTime(r.created_at))}</td>
+      </tr>`,
+    )
+    .join('');
+
+  win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(heading)}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #0f172a; padding: 24px; }
+    h1 { font-size: 20px; margin: 0 0 4px; color: #1e1b4b; }
+    p { margin: 0 0 16px; color: #475569; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; }
+    small { color: #64748b; }
+    @media print { body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <h1>CodeEmy Technologies — ${escapeHtml(heading)}</h1>
+  <p>Generated on ${escapeHtml(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))} · Total Records: ${list.length}</p>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Date</th>
+        <th>Employee / Team</th>
+        <th>Type</th>
+        <th>Metrics Summary</th>
+        <th>Submitted At</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <script>window.onload = function() { window.print(); };</script>
+</body>
+</html>`);
+  win.document.close();
+}
+
 /* ════════════════════════════════════════════════════════════════
    ADMIN / MANAGEMENT REVIEW VIEW
 ════════════════════════════════════════════════════════════════ */
 export function AdminLogoutReportsView() {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [department, setDepartment] = useState('');
   const [reportType, setReportType] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [selectedReport, setSelectedReport] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortOrder, setSortOrder] = useState('newest'); // newest | oldest | name
+  const [modalState, setModalState] = useState(null); // { report, isReadOnly }
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
       const params = new URLSearchParams();
       if (department) params.set('department', department);
@@ -330,16 +418,60 @@ export function AdminLogoutReportsView() {
       if (toDate) params.set('to', toDate);
 
       const res = await fetch(`/api/leave/reports/admin?${params.toString()}`, { cache: 'no-store' });
-      const data = res.ok ? await res.json() : { reports: [] };
-      setReports(data.reports || []);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || 'Could not load logout reports.');
+        setReports([]);
+      } else {
+        setReports(data.reports || []);
+      }
     } catch (e) {
       console.error('Error fetching admin logout reports:', e);
+      setError('Network error while loading logout reports.');
     } finally {
       setLoading(false);
     }
   }, [department, reportType, fromDate, toDate]);
 
   useEffect(() => { load(); }, [load]);
+
+  const orderedReports = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = reports.filter((r) => {
+      if (!q) return true;
+      return (
+        String(r.employee?.full_name || '').toLowerCase().includes(q) ||
+        String(r.employee?.department || '').toLowerCase().includes(q) ||
+        String(r.employee?.phone || '').toLowerCase().includes(q) ||
+        String(r.report_type || '').toLowerCase().includes(q)
+      );
+    });
+    return [...list].sort((a, b) => {
+      if (sortOrder === 'name') {
+        return String(a.employee?.full_name || '').localeCompare(String(b.employee?.full_name || ''));
+      }
+      const ta = new Date(a.report_date || a.created_at).getTime();
+      const tb = new Date(b.report_date || b.created_at).getTime();
+      return sortOrder === 'oldest' ? ta - tb : tb - ta;
+    });
+  }, [reports, searchQuery, sortOrder]);
+
+  async function handleDelete(report) {
+    if (!window.confirm(`Delete logout report for ${report.employee?.full_name || 'Staff'} (${fmtDate(report.report_date)})?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/leave/reports/${report.id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setError(d.error || 'Could not delete report.');
+        return;
+      }
+      await load();
+    } catch {
+      setError('Network error while deleting report.');
+    }
+  }
 
   return (
     <div>
@@ -349,17 +481,28 @@ export function AdminLogoutReportsView() {
             Daily Logout Reports (Sales &amp; Marketing)
           </h2>
           <p style={{ margin: 0, fontSize: 13, color: '#64748b' }}>
-            Review end-of-day checkout submissions, performance metrics, and college visits.
+            Review, edit, or download PDF of end-of-day checkout submissions and performance metrics.
           </p>
         </div>
-        <button
-          type="button"
-          className="ess-btn secondary sm"
-          onClick={load}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-        >
-          <RefreshCw size={13} /> Refresh
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="ess-btn primary sm"
+            disabled={orderedReports.length === 0}
+            onClick={() => downloadLogoutReportsPdf(orderedReports)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <Download size={13} /> Download PDF
+          </button>
+          <button
+            type="button"
+            className="ess-btn secondary sm"
+            onClick={load}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </div>
       </div>
 
       {/* Filter Controls */}
@@ -372,11 +515,22 @@ export function AdminLogoutReportsView() {
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
-        gap: 12,
+        gap: 10,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#475569', fontWeight: 600 }}>
           <Filter size={15} /> Filters:
         </div>
+
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 6, border: '1px solid #cbd5e1', background: '#fff' }}>
+          <Search size={13} color="#64748b" />
+          <input
+            type="text"
+            placeholder="Search employee / team..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            style={{ border: 0, outline: 'none', fontSize: 12, width: 150 }}
+          />
+        </label>
 
         <select
           value={department}
@@ -400,6 +554,17 @@ export function AdminLogoutReportsView() {
           <option value="MKT_TL">Marketing TL</option>
         </select>
 
+        <select
+          value={sortOrder}
+          onChange={(e) => setSortOrder(e.target.value)}
+          style={{ padding: '6px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: 13 }}
+          aria-label="Sort order"
+        >
+          <option value="newest">Order: Newest First</option>
+          <option value="oldest">Order: Oldest First</option>
+          <option value="name">Order: Name (A–Z)</option>
+        </select>
+
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#64748b' }}>
           <span>From:</span>
           <input
@@ -420,7 +585,7 @@ export function AdminLogoutReportsView() {
           />
         </div>
 
-        {(department || reportType || fromDate || toDate) && (
+        {(department || reportType || fromDate || toDate || searchQuery) && (
           <button
             type="button"
             className="ess-btn secondary sm"
@@ -429,6 +594,7 @@ export function AdminLogoutReportsView() {
               setReportType('');
               setFromDate('');
               setToDate('');
+              setSearchQuery('');
             }}
             style={{ fontSize: 12 }}
           >
@@ -437,9 +603,15 @@ export function AdminLogoutReportsView() {
         )}
       </div>
 
+      {error && (
+        <div className="ess-error" role="alert" style={{ marginBottom: 14 }}>
+          {error}
+        </div>
+      )}
+
       {loading ? (
         <div className="ess-loading">Loading reports…</div>
-      ) : reports.length === 0 ? (
+      ) : orderedReports.length === 0 ? (
         <div className="ess-empty">
           <FileText size={40} color="#94a3b8" />
           <p>No logout reports found matching your criteria.</p>
@@ -449,6 +621,7 @@ export function AdminLogoutReportsView() {
           <table className="ess-table">
             <thead>
               <tr>
+                <th>#</th>
                 <th>Date</th>
                 <th>Employee / Submitter</th>
                 <th>Report Type</th>
@@ -458,8 +631,9 @@ export function AdminLogoutReportsView() {
               </tr>
             </thead>
             <tbody>
-              {reports.map((r) => (
+              {orderedReports.map((r, idx) => (
                 <tr key={r.id}>
+                  <td>{idx + 1}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <strong style={{ color: '#1e293b' }}>{fmtDate(r.report_date)}</strong>
                   </td>
@@ -477,14 +651,42 @@ export function AdminLogoutReportsView() {
                     {fmtDateTime(r.created_at)}
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      className="ess-btn secondary sm"
-                      onClick={() => setSelectedReport(r)}
-                      style={{ padding: '4px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                    >
-                      <Eye size={12} /> View Full Report
-                    </button>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="ess-btn secondary sm"
+                        onClick={() => setModalState({ report: r, isReadOnly: true })}
+                        style={{ padding: '4px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <Eye size={12} /> View
+                      </button>
+                      <button
+                        type="button"
+                        className="ess-btn primary sm"
+                        onClick={() => setModalState({ report: r, isReadOnly: false })}
+                        style={{ padding: '4px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      >
+                        <Edit3 size={12} /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="ess-btn secondary sm"
+                        onClick={() => downloadLogoutReportsPdf([r], `Logout Report — ${r.employee?.full_name || 'Staff'}`)}
+                        style={{ padding: '4px 8px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        title="Download PDF"
+                      >
+                        <Download size={12} /> PDF
+                      </button>
+                      <button
+                        type="button"
+                        className="ess-btn secondary sm"
+                        onClick={() => handleDelete(r)}
+                        style={{ padding: '4px 8px', fontSize: 12, color: '#dc2626', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        title="Delete report"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -493,15 +695,18 @@ export function AdminLogoutReportsView() {
         </div>
       )}
 
-      {/* View Modal */}
-      {selectedReport && (
+      {/* View / Edit Modal */}
+      {modalState && (
         <LogoutReportModal
-          actor={selectedReport.employee}
-          reportType={selectedReport.report_type}
-          existingReport={selectedReport}
-          isReadOnly={true}
-          onClose={() => setSelectedReport(null)}
-          onSuccess={() => setSelectedReport(null)}
+          actor={modalState.report.employee}
+          reportType={modalState.report.report_type}
+          existingReport={modalState.report}
+          isReadOnly={modalState.isReadOnly}
+          onClose={() => setModalState(null)}
+          onSuccess={() => {
+            setModalState(null);
+            load();
+          }}
         />
       )}
     </div>

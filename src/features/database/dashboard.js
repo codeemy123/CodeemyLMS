@@ -439,7 +439,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
       value: people.filter((person) => person.role === 'MENTOR').length,
       detail: 'Assigned mentor accounts',
       icon: GraduationCap,
-      page: 'Mentors',
+      page: 'Manage Users',
       tone: 'blue',
     },
     {
@@ -447,7 +447,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
       value: people.filter((person) => person.role === 'STUDENT').length,
       detail: 'Active organization learners',
       icon: Users,
-      page: 'Students',
+      page: 'Manage Users',
       tone: 'green',
     },
     {

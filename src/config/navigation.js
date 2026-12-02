@@ -71,8 +71,6 @@ export const navigation = {
   Admin: [
     ['Dashboard', LayoutDashboard],
     ['Courses', BookOpen],
-    ['Students', Users],
-    ['Mentors', GraduationCap],
     ['Leave Approvals', CalendarDays],
     ['Batches', Layers],
     ['Attendance', Check],

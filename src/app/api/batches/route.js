@@ -79,6 +79,13 @@ export const PATCH = authenticated(async (request, _context, actor, db) => {
       create: { batch_id: batchId, student_id: studentId },
       update: {},
     });
+    if (batch.course_id) {
+      await db.enrollments.upsert({
+        where: { student_id_course_id: { student_id: studentId, course_id: batch.course_id } },
+        create: { student_id: studentId, course_id: batch.course_id, status: 'ACTIVE' },
+        update: { status: 'ACTIVE' },
+      });
+    }
     return { mapped: true, batchId, studentId };
   }
 

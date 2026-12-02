@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { Building2, Globe, GraduationCap, Mail, ShieldCheck, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpDown, Building2, Globe, Mail, Plus, ShieldCheck, Tag, Trash2, Users } from 'lucide-react';
 import { api } from '@/features/database/api';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 
@@ -87,61 +87,237 @@ export function AdminInstituteProfile() {
   );
 }
 
-const LMS_ROLES = [
-  {
-    key: 'ADMIN',
-    title: 'Admin',
-    description: 'Full access to courses, batches, users, approvals, certificates, and reports.',
-    icon: ShieldCheck,
-  },
-  {
-    key: 'MENTOR',
-    title: 'Teacher / Mentor',
-    description: 'Manages assigned courses, live classes, attendance, assignments, and student feedback.',
-    icon: Users,
-  },
-  {
-    key: 'STUDENT',
-    title: 'Student',
-    description: 'Accesses enrolled courses, study materials, assessments, projects, and certificates.',
-    icon: GraduationCap,
-  },
+const CORE_ROLES = [
+  { id: 'role-student', name: 'Student', type: 'Student', userRoleKey: 'STUDENT', system: true, permissions: 'Courses, Study Materials, Assessments, Projects, Certificates' },
+  { id: 'role-teacher', name: 'Teacher', type: 'Teacher', userRoleKey: 'MENTOR', system: true, permissions: 'Assigned Courses, Live Classes, Attendance, Assignments, Feedback' },
+  { id: 'role-admin', name: 'Admin', type: 'Admin', userRoleKey: 'ADMIN', system: true, permissions: 'Full Organization, Courses, Users, Roles, Certificates, Reports' },
+  { id: 'role-institute-admin', name: 'InstituteAdmin', type: 'Institute Admin', userRoleKey: 'ADMIN', system: true, permissions: 'Institute Profile, Manage Users, Achievers, Certificates' },
 ];
+
+const STORAGE_KEY = 'codeemy_lms_custom_roles_v1';
 
 export function AdminManageRoles() {
   const { go } = useWorkspace();
   const [users, setUsers] = useState([]);
+  const [customRoles, setCustomRoles] = useState([]);
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState({ name: '', type: 'Teacher', permissions: '' });
+  const [sortField, setSortField] = useState('index');
+  const [sortAsc, setSortAsc] = useState(true);
+  const [activeRole, setActiveRole] = useState(null);
 
   useEffect(() => {
     api('/api/people')
       .then((res) => setUsers(res.users || []))
       .catch(() => {});
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setCustomRoles(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
+  function persistCustom(next) {
+    setCustomRoles(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function handleCreate(e) {
+    e.preventDefault();
+    const name = form.name.trim();
+    const type = form.type.trim() || 'Custom';
+    if (!name) return;
+    const created = {
+      id: `custom-${Date.now()}`,
+      name,
+      type,
+      userRoleKey: type === 'Admin' ? 'ADMIN' : type === 'Student' ? 'STUDENT' : 'MENTOR',
+      system: false,
+      permissions: form.permissions.trim() || 'Standard workspace access',
+    };
+    persistCustom([...customRoles, created]);
+    setForm({ name: '', type: 'Teacher', permissions: '' });
+    setCreating(false);
+    setActiveRole(created);
+  }
+
+  function handleDelete(roleId) {
+    persistCustom(customRoles.filter((r) => r.id !== roleId));
+    if (activeRole?.id === roleId) setActiveRole(null);
+  }
+
+  const allRoles = useMemo(() => {
+    const combined = [...CORE_ROLES, ...customRoles];
+    if (sortField === 'index') return combined;
+    return [...combined].sort((a, b) => {
+      const av = String(a[sortField] || '').toLowerCase();
+      const bv = String(b[sortField] || '').toLowerCase();
+      if (av < bv) return sortAsc ? -1 : 1;
+      if (av > bv) return sortAsc ? 1 : -1;
+      return 0;
+    });
+  }, [customRoles, sortField, sortAsc]);
+
+  function toggleSort(field) {
+    if (sortField === field) setSortAsc((v) => !v);
+    else {
+      setSortField(field);
+      setSortAsc(true);
+    }
+  }
+
   return (
-    <div className="institute-roles-wrap">
-      <div className="institute-roles-grid">
-        {LMS_ROLES.map((roleInfo) => {
-          const Icon = roleInfo.icon;
-          const count = users.filter((u) => u.role === roleInfo.key).length;
-          return (
-            <section className="card institute-role-card" key={roleInfo.key}>
-              <div className="institute-role-head">
-                <span className="institute-icon">
-                  <Icon size={20} />
-                </span>
-                <div>
-                  <h3>{roleInfo.title}</h3>
-                  <small>{count} assigned user{count === 1 ? '' : 's'}</small>
-                </div>
-              </div>
-              <p>{roleInfo.description}</p>
-              <button type="button" className="btn secondary" onClick={() => go('Manage Users')}>
-                View {roleInfo.title}s
+    <div className="users-hub">
+      <div className="users-hub-banner">
+        <h2>Role Management</h2>
+        <div className="users-hub-banner-actions">
+          <button
+            type="button"
+            className="users-banner-btn primary"
+            onClick={() => setCreating((v) => !v)}
+          >
+            <Plus size={15} />
+            <span>Create Role</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="users-hub-body">
+        {creating && (
+          <form className="users-create-card" onSubmit={handleCreate}>
+            <div className="users-create-head">
+              <h3>Create New Role</h3>
+              <small>Define a role name, type, and permissions for your organization.</small>
+            </div>
+            <div className="users-create-grid-3">
+              <label className="users-create-field">
+                <span>Role Name<em className="users-required">*</em></span>
+                <input
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g. Coordinator"
+                  required
+                />
+              </label>
+              <label className="users-create-field">
+                <span>Role Type<em className="users-required">*</em></span>
+                <select
+                  value={form.type}
+                  onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+                  required
+                >
+                  <option value="Student">Student</option>
+                  <option value="Teacher">Teacher</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Institute Admin">Institute Admin</option>
+                </select>
+              </label>
+              <label className="users-create-field">
+                <span>Permissions Summary</span>
+                <input
+                  value={form.permissions}
+                  onChange={(e) => setForm((f) => ({ ...f, permissions: e.target.value }))}
+                  placeholder="e.g. View courses & reports"
+                />
+              </label>
+            </div>
+            <div className="users-edit-actions">
+              <button type="button" className="btn secondary" onClick={() => setCreating(false)}>
+                Cancel
               </button>
-            </section>
-          );
-        })}
+              <button type="submit" className="btn">
+                Save Role
+              </button>
+            </div>
+          </form>
+        )}
+
+        {activeRole && (
+          <div className="users-edit-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <h3 style={{ margin: '0 0 4px' }}>{activeRole.name} ({activeRole.type})</h3>
+              <p style={{ margin: 0, fontSize: 13, color: '#475569' }}>
+                <strong>Permissions:</strong> {activeRole.permissions} ·{' '}
+                <strong>Users:</strong> {users.filter((u) => u.role === activeRole.userRoleKey).length}
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn secondary" onClick={() => go('Manage Users')}>
+                Manage Users
+              </button>
+              <button type="button" className="btn secondary" onClick={() => setActiveRole(null)}>
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="users-table-wrap">
+          <table className="users-table roles-table">
+            <thead>
+              <tr>
+                <th style={{ width: 70 }}>NO.</th>
+                <th>
+                  <button type="button" className="users-sort-btn" onClick={() => toggleSort('name')}>
+                    ROLE NAME <ArrowUpDown size={13} />
+                  </button>
+                </th>
+                <th>
+                  <button type="button" className="users-sort-btn" onClick={() => toggleSort('type')}>
+                    ROLE TYPE <ArrowUpDown size={13} />
+                  </button>
+                </th>
+                <th style={{ width: 120, textAlign: 'center' }}>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {allRoles.map((r, idx) => (
+                <tr key={r.id} className={idx % 2 === 0 ? 'roles-row-alt' : ''}>
+                  <td>{idx + 1}</td>
+                  <td style={{ fontWeight: r.system && r.name !== 'Student' && r.name !== 'Admin' ? 700 : 600, color: '#0f172a' }}>
+                    {r.name}
+                  </td>
+                  <td style={{ fontWeight: r.type === 'Teacher' || r.type === 'Institute Admin' ? 600 : 400 }}>
+                    {r.type}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      {r.name !== 'InstituteAdmin' && (
+                        <button
+                          type="button"
+                          className="materials-action-btn"
+                          title={`View ${r.name} permissions`}
+                          onClick={() => setActiveRole(r)}
+                        >
+                          <Tag size={15} />
+                        </button>
+                      )}
+                      {!r.system && (
+                        <button
+                          type="button"
+                          className="materials-action-btn"
+                          style={{ color: '#dc2626' }}
+                          title={`Delete ${r.name}`}
+                          onClick={() => handleDelete(r.id)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

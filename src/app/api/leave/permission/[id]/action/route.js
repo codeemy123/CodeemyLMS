@@ -4,7 +4,7 @@ import { getPrisma } from '@/lib/prisma';
 import { requireLeaveOrLmsAdmin } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { ALL_VALID_LEAVE_ROLES, TL_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
-import { canTLReviewEmployee } from '@/lib/server/tl-matching';
+import { canTLReviewEmployee, canHRReviewEmployee } from '@/lib/server/tl-matching';
 export const runtime = 'nodejs';
 
 export async function POST(request, context) {
@@ -52,7 +52,10 @@ export async function POST(request, context) {
         status: action === 'APPROVE' ? 'PENDING_HR' : 'REJECTED',
         updated_at: new Date(),
       };
-    } else if (record.status === 'PENDING_HR' && (isHR || isManager)) {
+    } else if (record.status === 'PENDING_HR' && (actor.emp_role === 'HR_TL' || isManager)) {
+      if (!canHRReviewEmployee(actor, record.employee)) {
+        throw new ApiError(403, 'You are not authorized to review this department’s request.');
+      }
       updateData = {
         hr_action: action,
         hr_note: note?.trim() || null,

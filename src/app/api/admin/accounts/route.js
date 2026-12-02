@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { authenticated } from '@/lib/server/auth';
 import { firebaseAuth } from '@/lib/server/firebase';
 import { roleAllowed, jsonBody, text, choice, uuid, ApiError } from '@/lib/server/api';
@@ -15,12 +16,14 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       throw new ApiError(400, 'Enter a valid email address.');
     }
     const fullName = text(body.fullName, 150);
-    const phone = body.phone ? text(body.phone, 20, false) : null;
+    const phone = body.phone ? text(body.phone, 25, false) : null;
+    const gender = body.gender ? text(body.gender, 20, false) : null;
     const role = choice(body.role || 'STUDENT', ['ADMIN', 'MENTOR', 'STUDENT']);
-    const password = typeof body.password === 'string' ? body.password : '';
-    if (password.length < 6 || password.length > 128) {
+    const rawPassword = typeof body.password === 'string' ? body.password.trim() : '';
+    if (rawPassword && (rawPassword.length < 6 || rawPassword.length > 128)) {
       throw new ApiError(400, 'Password must be between 6 and 128 characters.');
     }
+    const password = rawPassword || randomBytes(24).toString('base64url');
     const batchId = body.batchId ? uuid(body.batchId) : null;
     const expertise = body.expertise ? text(body.expertise, 200, false) : null;
     const college = body.college ? text(body.college, 200, false) : null;
@@ -34,15 +37,13 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     }
 
     const auth = firebaseAuth();
-    let fbUser;
-    try {
-      fbUser = await auth.getUserByEmail(email);
-      fbUser = await auth.updateUser(fbUser.uid, {
-        password,
-        displayName: fullName,
-        disabled: false,
-      });
-    } catch (err) {
+      let fbUser;
+      try {
+        fbUser = await auth.getUserByEmail(email);
+        const updatePayload = { displayName: fullName, disabled: false };
+        if (rawPassword) updatePayload.password = rawPassword;
+        fbUser = await auth.updateUser(fbUser.uid, updatePayload);
+      } catch (err) {
       if (err?.code === 'auth/user-not-found') {
         fbUser = await auth.createUser({
           email,
@@ -86,7 +87,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
         });
       }
       if (batchId) {
-        const batch = await tx.batches.findUnique({ where: { id: batchId }, select: { id: true } });
+        const batch = await tx.batches.findUnique({ where: { id: batchId }, select: { id: true, course_id: true } });
         if (!batch) throw new ApiError(400, 'Selected batch was not found.');
         if (role === 'STUDENT') {
           await tx.batch_members.upsert({
@@ -94,6 +95,13 @@ export const POST = authenticated(async (request, _context, actor, db) => {
             create: { batch_id: batchId, student_id: created.id },
             update: {},
           });
+          if (batch.course_id) {
+            await tx.enrollments.upsert({
+              where: { student_id_course_id: { student_id: created.id, course_id: batch.course_id } },
+              create: { student_id: created.id, course_id: batch.course_id, status: 'ACTIVE' },
+              update: { status: 'ACTIVE' },
+            });
+          }
         } else if (role === 'MENTOR') {
           await tx.batches.update({
             where: { id: batchId },
@@ -108,7 +116,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
           entity_id: created.id,
           entity_type: 'people',
           action: 'ADMIN_USER_CREATED',
-          details: { role, email },
+          details: { role, email, ...(gender ? { gender } : {}) },
         },
       });
       return created;

@@ -163,3 +163,59 @@ export function canTLReviewEmployee(actor, employee) {
 
   return false;
 }
+
+/**
+ * Builds the Prisma where clause for HR_TL (or Manager) filtering at the PENDING_HR stage.
+ * Only HR_TL (and Managers) can review HR-stage requests, scoped by their assigned department.
+ */
+export function buildHREmployeeFilter(actor) {
+  if (!actor) return { id: '00000000-0000-0000-0000-000000000000' };
+  if (MANAGER_ROLES.includes(actor.emp_role)) {
+    return { id: { not: actor.id } };
+  }
+  if (actor.emp_role !== 'HR_TL') {
+    return { id: '00000000-0000-0000-0000-000000000000' };
+  }
+
+  const actorDept = actor.department?.trim() || null;
+  if (!actorDept || actorDept.toLowerCase() === 'all') {
+    return { id: { not: actor.id } };
+  }
+
+  const conditions = [
+    { team_leader_id: actor.id },
+    { department: { equals: actorDept, mode: 'insensitive' } },
+  ];
+  const actorTeam = actor.phone && actor.phone !== 'None' ? actor.phone.trim() : null;
+  if (actorTeam) {
+    conditions.push({ phone: { equals: actorTeam, mode: 'insensitive' } });
+  }
+
+  return {
+    OR: conditions,
+    id: { not: actor.id },
+  };
+}
+
+/**
+ * Checks whether this HR_TL (or Manager) is authorized to review/action
+ * an employee's request at the PENDING_HR stage (department-scoped).
+ */
+export function canHRReviewEmployee(actor, employee) {
+  if (!actor || !employee) return false;
+  if (employee.id === actor.id) return false;
+  if (MANAGER_ROLES.includes(actor.emp_role)) return true;
+  if (actor.emp_role !== 'HR_TL') return false;
+
+  const actorDept = norm(actor.department);
+  if (!actorDept || actorDept === 'all') return true;
+
+  if (employee.team_leader_id && employee.team_leader_id === actor.id) return true;
+  if (norm(employee.department) === actorDept) return true;
+
+  const actorTeam = norm(actor.phone && actor.phone !== 'None' ? actor.phone : '');
+  const empTeam = norm(employee.phone && employee.phone !== 'None' ? employee.phone : '');
+  if (actorTeam && empTeam && actorTeam === empTeam) return true;
+
+  return false;
+}

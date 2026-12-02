@@ -2,7 +2,6 @@
 import { useState } from 'react';
 import { Mail, LockKeyhole, Eye, EyeOff, ArrowRight, Sparkles, ShieldCheck } from 'lucide-react';
 import { login, authMessage } from '@/features/auth/client';
-import RegistrationScreen from '@/features/auth/components/registration-screen';
 import LegalFooter from '@/components/legal/legal-footer';
 export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
@@ -10,7 +9,6 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [googleProfile, setGoogleProfile] = useState(null);
   async function submit(google = false) {
     setBusy(true);
     setMessage('');
@@ -18,7 +16,7 @@ export default function Login() {
       const result = await login(email.trim(), password, google);
       if (typeof result === 'string') window.location.assign(result);
       else {
-        setGoogleProfile(result.profile);
+        setMessage('This email is not registered yet. Ask your Admin to add your account in Manage Users.');
         setBusy(false);
       }
     } catch (error) {
@@ -26,13 +24,6 @@ export default function Login() {
       setBusy(false);
     }
   }
-  if (googleProfile)
-    return (
-      <RegistrationScreen
-        initialGoogleProfile={googleProfile}
-        onCancel={() => setGoogleProfile(null)}
-      />
-    );
   return (
     <section className="auth-shell login-warm login-refined">
       <div className="auth-card">
@@ -72,13 +63,7 @@ export default function Login() {
         <div className="auth-form-panel">
           <div className="auth-heading">
             <h1>Welcome back</h1>
-            <p>Sign in with your academy account.</p>
-            <p className="registration-link">
-              New to CodeEmy?{' '}
-              <a href="/register">
-                Create an account <ArrowRight size={13} />
-              </a>
-            </p>
+            <p>Sign in with your organization account.</p>
           </div>
           <form
             className="auth-form"
@@ -158,8 +143,8 @@ export default function Login() {
             Continue with Google
           </button>
           <p className="auth-disclaimer">
-            Your administrator assigns your workspace access. Contact your academy if your account
-            has not been activated.
+            Your administrator adds your email in Manage Users. Sign in with your registered email
+            or Google account.
           </p>
           <LegalFooter newTab />
         </div>

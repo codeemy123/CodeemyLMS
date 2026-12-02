@@ -1436,3 +1436,13 @@
     display: none;
   }
 }
+@media (max-width: 768px) {
+  .ess-shell input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  .ess-shell select,
+  .ess-shell textarea {
+    font-size: 16px;
+  }
+  .ess-table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+}

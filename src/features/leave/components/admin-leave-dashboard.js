@@ -170,6 +170,16 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
       </div>
 
       <div className="ess-tabs">
+        {tab !== 'pending' && (
+          <button
+            type="button"
+            className="ess-btn secondary sm"
+            onClick={() => setTab('pending')}
+            style={{ marginRight: 6 }}
+          >
+            ← Back
+          </button>
+        )}
         <button className={`ess-tab ${tab === 'pending' ? 'active' : ''}`} onClick={() => setTab('pending')}>
           Pending Leave {leaves.length > 0 && <span style={{ background: '#7c3aed', color: '#fff', borderRadius: 10, padding: '1px 7px', fontSize: 11, marginLeft: 6 }}>{leaves.length}</span>}
         </button>

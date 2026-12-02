@@ -48,12 +48,10 @@ export default function AdminManageUsers() {
   const [creatingRole, setCreatingRole] = useState(null); // 'ADMIN' | 'MENTOR' | 'STUDENT' | null
   const [createForm, setCreateForm] = useState({
     fullName: '',
+    gender: '',
     email: '',
     phone: '',
-    password: '',
-    expertise: '',
-    college: '',
-    batchId: '',
+    role: 'STUDENT',
   });
   const [mappingUser, setMappingUser] = useState(null);
   const [selectedBatchId, setSelectedBatchId] = useState('');
@@ -207,23 +205,26 @@ export default function AdminManageUsers() {
     setMessage('');
     setStatusNote('');
     try {
+      const targetRole = createForm.role || creatingRole;
+      const cleanPhone = createForm.phone.trim()
+        ? createForm.phone.trim().startsWith('+')
+          ? createForm.phone.trim()
+          : `(+91)${createForm.phone.trim()}`
+        : '';
       await api('/api/admin/accounts', {
         method: 'POST',
         body: JSON.stringify({
-          role: creatingRole,
+          role: targetRole,
           fullName: createForm.fullName,
+          gender: createForm.gender,
           email: createForm.email,
-          phone: createForm.phone,
-          password: createForm.password,
-          expertise: creatingRole === 'MENTOR' ? createForm.expertise : undefined,
-          college: creatingRole === 'STUDENT' ? createForm.college : undefined,
-          batchId: creatingRole !== 'ADMIN' && createForm.batchId ? createForm.batchId : undefined,
+          phone: cleanPhone,
         }),
       });
-      const label = creatingRole === 'ADMIN' ? 'Admin' : creatingRole === 'MENTOR' ? 'Teacher' : 'Student';
+      const label = targetRole === 'ADMIN' ? 'Admin' : targetRole === 'MENTOR' ? 'Teacher' : 'Student';
       setCreatingRole(null);
-      setCreateForm({ fullName: '', email: '', phone: '', password: '', expertise: '', college: '', batchId: '' });
-      setStatusNote(`${label} created and enabled! They can now log in immediately.`);
+      setCreateForm({ fullName: '', gender: '', email: '', phone: '', role: activeTab });
+      setStatusNote(`${label} added! They can now sign in using their email (${createForm.email}).`);
       await loadUsers();
     } catch (err) {
       setMessage(err.message || 'Could not create user.');
@@ -275,7 +276,7 @@ export default function AdminManageUsers() {
               setEditingUser(null);
               setMappingUser(null);
               setCreatingRole(activeTab);
-              setCreateForm({ fullName: '', email: '', phone: '', password: '', expertise: '', college: '', batchId: '' });
+              setCreateForm({ fullName: '', gender: '', email: '', phone: '', role: activeTab });
             }}
           >
             <Plus size={15} />
@@ -342,94 +343,82 @@ export default function AdminManageUsers() {
           </p>
         )}
 
-        {/* Inline Create User Card (Section-wise: Admin / Teacher / Student) */}
+        {/* Inline Create User Card (Matches clean Name / Gender / Email / Phone +91 / Role layout) */}
         {creatingRole && (
-          <form className="users-edit-card" onSubmit={createUser}>
-            <h3>
-              Create New {creatingRole === 'ADMIN' ? 'Admin' : creatingRole === 'MENTOR' ? 'Teacher' : 'Student'}
-            </h3>
-            <div className="users-edit-grid">
-              <label>
-                Full Name
+          <form className="users-create-card" onSubmit={createUser}>
+            <div className="users-create-head">
+              <h3>
+                Create {createForm.role === 'ADMIN' ? 'Admin' : createForm.role === 'MENTOR' ? 'Teacher' : 'Student'}
+              </h3>
+              <small>User can sign in directly using their registered email.</small>
+            </div>
+            <div className="users-create-grid-3">
+              <label className="users-create-field">
+                <span>Name<em className="users-required">*</em></span>
                 <input
                   value={createForm.fullName}
                   onChange={(e) => setCreateForm((f) => ({ ...f, fullName: e.target.value }))}
-                  placeholder="Enter full name"
+                  placeholder="Your Name"
                   required
                 />
               </label>
-              <label>
-                Email
+              <label className="users-create-field">
+                <span>Gender<em className="users-required">*</em></span>
+                <select
+                  value={createForm.gender}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, gender: e.target.value }))}
+                  required
+                >
+                  <option value="">Select Gender</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+              <label className="users-create-field">
+                <span>Email<em className="users-required">*</em></span>
                 <input
                   type="email"
                   value={createForm.email}
                   onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="user@codeemy.in"
+                  placeholder="email@example.com"
                   required
                 />
               </label>
-              <label>
-                Phone Number
-                <input
-                  value={createForm.phone}
-                  onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}
-                  placeholder="+91 9876543210"
-                />
+            </div>
+            <div className="users-create-grid-2">
+              <label className="users-create-field">
+                <span>Phone Number<em className="users-required">*</em></span>
+                <div className="users-phone-wrap">
+                  <span className="users-phone-prefix">🇮🇳 +91</span>
+                  <input
+                    type="tel"
+                    value={createForm.phone}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}
+                    placeholder="9876543210"
+                    required
+                  />
+                </div>
               </label>
-              <label>
-                Login Password
-                <input
-                  type="password"
-                  minLength={6}
-                  value={createForm.password}
-                  onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="Min 6 characters"
+              <label className="users-create-field">
+                <span>Role<em className="users-required">*</em></span>
+                <select
+                  value={createForm.role}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, role: e.target.value }))}
                   required
-                />
+                >
+                  <option value="ADMIN">Admin</option>
+                  <option value="MENTOR">Teacher</option>
+                  <option value="STUDENT">Student</option>
+                </select>
               </label>
-              {creatingRole === 'MENTOR' && (
-                <label>
-                  Expertise / Subject (optional)
-                  <input
-                    value={createForm.expertise}
-                    onChange={(e) => setCreateForm((f) => ({ ...f, expertise: e.target.value }))}
-                    placeholder="e.g. Python, Full Stack"
-                  />
-                </label>
-              )}
-              {creatingRole === 'STUDENT' && (
-                <label>
-                  College / Institution (optional)
-                  <input
-                    value={createForm.college}
-                    onChange={(e) => setCreateForm((f) => ({ ...f, college: e.target.value }))}
-                    placeholder="College name"
-                  />
-                </label>
-              )}
-              {creatingRole !== 'ADMIN' && (
-                <label>
-                  Assign to Batch (optional)
-                  <select
-                    value={createForm.batchId}
-                    onChange={(e) => setCreateForm((f) => ({ ...f, batchId: e.target.value }))}
-                  >
-                    <option value="">-- Optional: Select Batch --</option>
-                    {batches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name} {b.courses?.title ? `(${b.courses.title})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
             </div>
             <div className="users-edit-actions">
               <button type="button" className="btn secondary" onClick={() => setCreatingRole(null)}>
                 Cancel
               </button>
               <button type="submit" className="btn" disabled={saving}>
-                {saving ? 'Creating…' : `Create ${creatingRole === 'ADMIN' ? 'Admin' : creatingRole === 'MENTOR' ? 'Teacher' : 'Student'}`}
+                {saving ? 'Creating…' : 'Create User'}
               </button>
             </div>
           </form>

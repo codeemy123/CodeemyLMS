@@ -16,7 +16,19 @@ export default function Topbar() {
         {mobile ? <X /> : <Menu />}
       </button>
       <div className="topbar-title">
-        <span className="header-dot" /> CodeEmy <span className="header-divider">/</span>
+        <button
+          type="button"
+          className="topbar-brand-btn"
+          onClick={() => go('Dashboard')}
+          aria-label="Go to Dashboard"
+        >
+          <img
+            src="/codeemy-technologies.png"
+            alt="CodeEmy Technologies"
+            className="topbar-brand-logo"
+          />
+        </button>
+        <span className="header-divider">/</span>
         <span className="header-role">{role} workspace</span>
       </div>
       <div className="top-right">
