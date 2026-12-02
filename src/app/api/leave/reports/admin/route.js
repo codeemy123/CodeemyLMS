@@ -60,8 +60,12 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
       },
     });
   } catch (err) {
-    if (err?.code === 'P2021' || err?.code === 'P2022') {
+    if (err?.code === 'P2021') {
       throw new ApiError(503, 'Daily logout reports table is missing. Run the latest database migration (npx prisma migrate deploy).');
+    }
+    if (err?.code === 'P2022') {
+      const col = err?.meta?.column ? ` (${err.meta.column})` : '';
+      throw new ApiError(503, `Daily logout reports column is missing${col}. Run the latest database migration (npx prisma migrate deploy).`);
     }
     if (err?.code === 'P1010') {
       throw new ApiError(503, 'Database permission missing on daily_logout_reports. Apply the latest migration grants.');
