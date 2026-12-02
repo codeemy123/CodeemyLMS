@@ -79,10 +79,9 @@ if (Test-Path $releasesRoot) {
             continue
         }
 
-        # Keep at most 1 most recent valid release as rollback if disk has >= 3 GB free
+        # Keep the most recent valid inactive release available for rollback.
         $isValidRelease = (Test-Path (Join-Path $fullPath "package.json")) -and (Test-Path (Join-Path $fullPath ".next"))
-        $currentFree = (Get-PSDrive -Name C).Free / 1GB
-        if ($isValidRelease -and (-not $keptRollback) -and ($currentFree -ge 3)) {
+        if ($isValidRelease -and (-not $keptRollback)) {
             Write-Host "Keeping 1 latest rollback release: $($dir.Name)"
             $keptRollback = $true
             continue

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, statfsSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statfsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from 'dotenv';
@@ -8,6 +8,7 @@ import pg from 'pg';
 config({ path: ['.env.local', '.env'], quiet: true });
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repairMigration = '202612020003_production_schema_compatibility';
 const backupDirectoryOption = process.argv.indexOf('--backup-directory');
 const backupDirectoryArgument =
   backupDirectoryOption >= 0 ? process.argv[backupDirectoryOption + 1] : undefined;
@@ -54,6 +55,7 @@ const preservedTables = [
   'zoom_class_links',
   'zoom_recordings',
 ];
+const optionalPreservedTables = ['daily_logout_reports', 'leave_organization_settings'];
 const migrationTouchedTables = [
   'student_profiles',
   'resources',
@@ -66,16 +68,34 @@ const migrationTouchedTables = [
   'employee_attendance',
   'zoom_class_links',
   'zoom_recordings',
+  'courses',
+  'assessments',
+  'mentor_profiles',
+  'assignment_submissions',
+  'project_submissions',
+  'daily_logout_reports',
+  'leave_organization_settings',
 ];
 const expectedColumns = {
   employees: ['id', 'firebase_uid', 'emp_role', 'status', 'team_leader_id'],
   leave_applications: ['employee_id', 'leave_type', 'from_date', 'to_date', 'status'],
   permission_od_requests: ['employee_id', 'od_type', 'day_type', 'from_date', 'to_date', 'status'],
   employee_attendance: ['employee_id', 'att_date', 'att_status', 'status'],
-  users: ['firebase_uid', 'email', 'role', 'status', 'profile_image_url'],
+  users: ['id', 'firebase_uid', 'email', 'full_name', 'phone', 'role', 'status', 'profile_image_url', 'created_at', 'updated_at'],
+  audit_logs: ['id', 'user_id', 'action', 'entity_type', 'entity_id', 'details'],
+  student_profiles: ['id', 'user_id', 'registration_number', 'qualification', 'college_name', 'department', 'admission_date', 'created_at', 'updated_at'],
   attendance: ['session_id', 'student_id', 'status'],
   class_sessions: ['start_time', 'end_time', 'description', 'thumbnail_url', 'tags'],
   zoom_recordings: ['file_size_bytes', 'lease_expires_at', 'status'],
+  courses: ['thumbnail_url'],
+  assessments: ['start_time', 'end_time'],
+  mentor_profiles: ['id', 'user_id', 'qualification', 'specialization', 'years_of_experience', 'bio', 'created_at', 'updated_at'],
+  assignment_submissions: ['marks'],
+  project_submissions: ['marks'],
+  career_applications: ['applied_at'],
+  resources: ['id', 'course_id', 'title', 'description', 'file_url', 'resource_type', 'uploaded_by', 'created_at'],
+  leave_organization_settings: ['key', 'value', 'updated_at'],
+  daily_logout_reports: ['id', 'employee_id', 'report_type', 'report_date', 'metrics', 'confirmation', 'tl_status', 'tl_note', 'created_at', 'updated_at'],
 };
 
 export function parseDatabaseUrl(raw, label) {
@@ -118,6 +138,9 @@ export function validateDatabaseTargets(runtimeRaw, migrationRaw) {
   }
   if (migration.username === 'codeemy_app') {
     throw new Error('MIGRATION_DATABASE_URL must use a database-owner role, not codeemy_app.');
+  }
+  if ([runtime, migration].some(({ url }) => (url.searchParams.get('schema') ?? 'public') !== 'public')) {
+    throw new Error('Runtime and migration URLs must use the public schema.');
   }
   if (
     runtime.host !== migration.host ||
@@ -191,8 +214,8 @@ function runPrisma(command, migrationUrl) {
     process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : 'npx';
   const args =
     process.platform === 'win32'
-      ? ['/d', '/s', '/c', `npx prisma migrate ${command}`]
-      : ['prisma', 'migrate', command];
+      ? ['/d', '/s', '/c', `npx prisma migrate ${command} --config prisma7.config.js`]
+      : ['prisma', 'migrate', command, '--config', 'prisma7.config.js'];
   safeRun(executable, args, env, `Prisma migrate ${command}`);
 }
 
@@ -230,15 +253,18 @@ async function verifyRoles(runtime, migration) {
   try {
     ownerClient = await openClient(migration.url.toString(), 'Migration database');
     const app = await runtimeClient.query(`
-      SELECT current_user AS role,
+      SELECT current_user AS role, current_schema() AS schema,
              has_schema_privilege(current_user, 'public', 'CREATE') AS can_create
     `);
     if (app.rows[0].role !== 'codeemy_app' || app.rows[0].can_create) {
       throw new Error('Runtime DB role must be codeemy_app and must not have CREATE on public.');
     }
+    if (app.rows[0].schema !== 'public') {
+      throw new Error('Runtime DB search path must resolve public as its current schema.');
+    }
 
     const owner = await ownerClient.query(`
-      SELECT current_user AS role,
+      SELECT current_user AS role, current_schema() AS schema,
              r.rolsuper AS is_superuser,
              r.rolcreatedb AS can_create_database,
              has_schema_privilege(current_user, 'public', 'CREATE') AS can_create_schema
@@ -248,6 +274,9 @@ async function verifyRoles(runtime, migration) {
     const state = owner.rows[0];
     if (!state || state.role !== migration.username) {
       throw new Error('Migration URL authenticated as an unexpected database role.');
+    }
+    if (state.schema !== 'public') {
+      throw new Error('Migration DB search path must resolve public as its current schema.');
     }
     if (!state.is_superuser && (!state.can_create_database || !state.can_create_schema)) {
       throw new Error(
@@ -274,18 +303,25 @@ async function verifyRoles(runtime, migration) {
       SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS exists
     `);
     if (!history.rows[0].exists) {
-      throw new Error('Prisma migration history is missing; deployment is blocked.');
+      throw new Error('Prisma migration history is missing. Review and baseline the database before deploying.');
     }
-    const baseline = await ownerClient.query(`
-      SELECT EXISTS (
-        SELECT 1 FROM public._prisma_migrations
-        WHERE migration_name = '00000000000000_baseline'
-          AND finished_at IS NOT NULL
-          AND rolled_back_at IS NULL
-      ) AS registered
-    `);
-    if (!baseline.rows[0].registered) {
-      throw new Error('The existing database baseline is not registered; deployment is blocked.');
+    const historicalMigrations = readdirSync(path.join(projectRoot, 'prisma', 'migrations'), {
+      withFileTypes: true,
+    }).filter((entry) => entry.isDirectory() && entry.name < repairMigration)
+      .map((entry) => entry.name);
+    const missing = await ownerClient.query(`
+      SELECT expected.name
+      FROM unnest($1::text[]) AS expected(name)
+      WHERE NOT EXISTS (
+        SELECT 1 FROM public._prisma_migrations AS applied
+        WHERE applied.migration_name = expected.name
+          AND applied.finished_at IS NOT NULL
+          AND applied.rolled_back_at IS NULL
+      )
+      ORDER BY expected.name
+    `, [historicalMigrations]);
+    if (missing.rowCount) {
+      throw new Error(`Review and reconcile historical migrations before deployment: ${missing.rows.map((row) => row.name).join(', ')}.`);
     }
     const failed = await ownerClient.query(`
       SELECT migration_name
@@ -305,7 +341,7 @@ async function verifyRoles(runtime, migration) {
 
 async function countsForPreservedTables(client) {
   const counts = {};
-  for (const table of preservedTables) {
+  for (const table of [...preservedTables, ...optionalPreservedTables]) {
     const exists = await client.query('SELECT to_regclass($1) IS NOT NULL AS exists', [
       `public.${table}`,
     ]);
@@ -332,7 +368,7 @@ async function verifyRequiredTables(client, label) {
 }
 
 function sameCounts(before, after, label) {
-  for (const table of preservedTables) {
+  for (const table of Object.keys(before)) {
     if (before[table] !== after[table]) {
       throw new Error(`${label} changed the row count of public.${table}; deployment is blocked.`);
     }
@@ -353,6 +389,18 @@ async function verifyMappedSchema(client, label) {
         `${label} is missing required columns on public.${table}: ${missing.join(', ')}.`,
       );
     }
+  }
+}
+
+async function verifyRuntimeReportPermissions(client) {
+  const result = await client.query(`
+    SELECT table_name
+    FROM unnest(ARRAY['leave_organization_settings', 'daily_logout_reports']) AS tables(table_name)
+    CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS grants(privilege)
+    WHERE NOT has_table_privilege(current_user, 'public.' || table_name, privilege)
+  `);
+  if (result.rowCount) {
+    throw new Error('Runtime database role is missing permissions on organization settings or logout reports.');
   }
 }
 
@@ -458,6 +506,8 @@ async function main() {
     runPrisma('status', migration.url.toString());
     await verifyRequiredTables(ownerClient, 'Production database');
     await verifyMappedSchema(ownerClient, 'Production database');
+    await verifyMappedSchema(runtimeClient, 'Runtime database role');
+    await verifyRuntimeReportPermissions(runtimeClient);
     const after = await countsForPreservedTables(ownerClient);
     sameCounts(before, after, 'Production migration');
     console.log('Production database migration verified; preserved table row counts are unchanged.');

@@ -44,17 +44,17 @@ export const POST = authenticated(async (request, _context, actor, db) => {
         if (rawPassword) updatePayload.password = rawPassword;
         fbUser = await auth.updateUser(fbUser.uid, updatePayload);
       } catch (err) {
-      if (err?.code === 'auth/user-not-found') {
-        fbUser = await auth.createUser({
-          email,
-          password,
-          displayName: fullName,
-          emailVerified: true,
-        });
-      } else {
-        throw new ApiError(400, err?.message || 'Could not provision Firebase authentication account.');
+        if (err?.code === 'auth/user-not-found') {
+          fbUser = await auth.createUser({
+            email,
+            password,
+            displayName: fullName,
+            emailVerified: true,
+          });
+        } else {
+          throw new ApiError(400, err?.message || 'Could not provision Firebase authentication account.');
+        }
       }
-    }
 
     const user = await db.$transaction(async (tx) => {
       const created = await tx.users.create({
@@ -75,15 +75,15 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       if (role === 'MENTOR' && expertise) {
         await tx.mentor_profiles.upsert({
           where: { user_id: created.id },
-          create: { user_id: created.id, expertise },
-          update: { expertise },
+          create: { user_id: created.id, specialization: expertise },
+          update: { specialization: expertise },
         });
       }
       if (role === 'STUDENT' && college) {
         await tx.student_profiles.upsert({
           where: { user_id: created.id },
-          create: { user_id: created.id, college },
-          update: { college },
+          create: { user_id: created.id, college_name: college },
+          update: { college_name: college },
         });
       }
       if (batchId) {

@@ -32,8 +32,8 @@ export async function workflowRead(db, actor, kind) {
         (SELECT count(*)::int FROM lessons l JOIN course_modules m ON m.id=l.module_id WHERE m.course_id=b.course_id AND l.is_published=true) AS lessons,
         (SELECT count(*)::int FROM lesson_progress p JOIN lessons l ON l.id=p.lesson_id JOIN course_modules m ON m.id=l.module_id WHERE p.student_id=bm.student_id AND p.is_completed=true AND l.is_published=true AND m.course_id=b.course_id) AS completed,
         (SELECT round(100.0*count(*) FILTER (WHERE a.status IN ('PRESENT','LATE'))/NULLIF(count(*),0))::int FROM attendance a JOIN class_sessions s ON s.id=a.session_id WHERE a.student_id=bm.student_id AND s.batch_id=b.id) AS attendance,
-        ((SELECT count(*) FROM assignment_submissions s JOIN assignments a ON a.id=s.assignment_id WHERE s.student_id=bm.student_id AND a.course_id=b.course_id AND (a.batch_id IS NULL OR a.batch_id=b.id) AND s.marks_awarded IS NOT NULL) +
-        (SELECT count(*) FROM project_submissions s JOIN projects p ON p.id=s.project_id WHERE s.student_id=bm.student_id AND p.course_id=b.course_id AND s.marks_awarded IS NOT NULL))::int AS evaluated
+        ((SELECT count(*) FROM assignment_submissions s JOIN assignments a ON a.id=s.assignment_id WHERE s.student_id=bm.student_id AND a.course_id=b.course_id AND (a.batch_id IS NULL OR a.batch_id=b.id) AND s.marks IS NOT NULL) +
+        (SELECT count(*) FROM project_submissions s JOIN projects p ON p.id=s.project_id WHERE s.student_id=bm.student_id AND p.course_id=b.course_id AND s.marks IS NOT NULL))::int AS evaluated
       FROM batch_members bm JOIN batches b ON b.id=bm.batch_id JOIN users u ON u.id=bm.student_id
       WHERE (${actor.role}='ADMIN' OR b.mentor_id=${actor.id}::uuid) ORDER BY b.name,u.full_name
     `;

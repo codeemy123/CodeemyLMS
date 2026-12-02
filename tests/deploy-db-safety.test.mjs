@@ -44,6 +44,14 @@ test('deployment DB targets must point to the same database', () => {
   );
 });
 
+test('deployment DB targets must use the public schema checked by preflight', () => {
+  assert.doesNotThrow(() => validateDatabaseTargets(runtimeUrl, migrationUrl + '?schema=public'));
+  assert.throws(
+    () => validateDatabaseTargets(runtimeUrl, migrationUrl + '?schema=other'),
+    /must use the public schema/,
+  );
+});
+
 test('invalid URLs are rejected without echoing credential input', () => {
   const secret = 'do-not-echo-this';
   assert.throws(

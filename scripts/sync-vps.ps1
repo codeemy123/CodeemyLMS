@@ -162,8 +162,11 @@ Write-Host "=== 4. TESTING NODE RUNTIME PRISMA & FIREBASE ==="
 Write-Host "============================================="
 if ($appDir -and (Test-Path $appDir)) { Set-Location $appDir } else { Set-Location $targetDir }
 $runtimeTest = @'
+import { config } from 'dotenv';
 import { getPrisma } from './src/lib/prisma.js';
 import { firebaseAuth } from './src/lib/server/firebase.js';
+
+config({ path: ['.env.production.local', '.env.local', '.env.production', '.env'], quiet: true });
 
 async function test() {
   console.log('Testing Prisma...');
@@ -176,6 +179,16 @@ async function test() {
   console.log('Testing notifications:', await prisma.notifications.count());
   console.log('Testing employees:', await prisma.employees.count());
   console.log('Testing leave_applications:', await prisma.leave_applications.count());
+  await prisma.courses.findFirst({ select: { thumbnail: true } });
+  await prisma.assessments.findFirst({ select: { start_at: true, end_at: true } });
+  await prisma.mentor_profiles.findFirst();
+  await prisma.student_profiles.findFirst();
+  await prisma.assignment_submissions.findFirst({ select: { marks_awarded: true } });
+  await prisma.project_submissions.findFirst({ select: { marks_awarded: true } });
+  await prisma.career_applications.findFirst({ select: { created_at: true } });
+  await prisma.resources.findFirst();
+  await prisma.leave_organization_settings.findFirst();
+  await prisma.daily_logout_reports.findFirst();
 
   console.log('Testing Firebase Auth...');
   const auth = firebaseAuth();
@@ -198,12 +211,23 @@ Invoke-CheckedNativeCommand "LMSBackend restart" { nssm restart LMSBackend }
 Start-Sleep -Seconds 6
 $status = nssm status LMSBackend
 Write-Host "LMSBackend status: $status"
+if ($LASTEXITCODE -ne 0 -or ($status -join '').Trim() -ne 'SERVICE_RUNNING') {
+    throw 'LMSBackend did not reach SERVICE_RUNNING after restart.'
+}
 
 Write-Host "============================================="
 Write-Host "=== 6. VERIFYING LOCAL SERVICE ENDPOINTS ==="
 Write-Host "============================================="
 Write-Host "--- Testing /api/auth/config ---"
-curl.exe -s http://127.0.0.1:3000/api/auth/config
+Invoke-CheckedNativeCommand "Local backend health check" {
+    $response = curl.exe --fail --silent --show-error --retry 5 --retry-connrefused --max-time 10 http://127.0.0.1:3000/api/auth/config
+    if ($LASTEXITCODE -eq 0) {
+        $authConfig = $response | ConvertFrom-Json
+        if ($authConfig.mode -ne 'database' -or -not $authConfig.configured) {
+            throw 'LMSBackend health endpoint did not report configured database mode.'
+        }
+    }
+}
 Write-Host ""
 Write-Host "--- Testing /api/auth/session Origin Check ---"
 curl.exe -i -X POST http://127.0.0.1:3000/api/auth/session -H "Origin: https://lerno.codeemy.in" -H "Content-Type: application/json" -d "{}"

@@ -122,6 +122,9 @@ export function errorResponse(error) {
       code: error.code || null,
       name: error.name,
       target: error.meta?.modelName || error.meta?.column || null,
+      ...(error.code === 'P2022'
+        ? { column: error.meta?.column ?? error.meta?.driverAdapterError?.cause?.column ?? null }
+        : {}),
     });
   return Response.json({ error: message }, { status, headers: { 'Cache-Control': 'no-store' } });
 }

@@ -168,7 +168,7 @@ export async function finishAttempt(tx, actor, id, body = {}, system = false) {
 }
 export async function finalizeExpiredAssessments(db) {
   const attempts =
-    await db.$queryRaw`SELECT a.id, a.student_id FROM assessment_attempts a JOIN assessments s ON s.id=a.assessment_id WHERE a.status='IN_PROGRESS' AND (a.started_at + make_interval(mins => s.duration_minutes) <= now() OR COALESCE((SELECT (details->>'closeAt')::timestamptz FROM audit_logs WHERE action='ASSESSMENT_REOPEN_STARTED' AND entity_id=a.id ORDER BY created_at DESC LIMIT 1),s.end_at) <= now()) ORDER BY a.started_at LIMIT 500`;
+    await db.$queryRaw`SELECT a.id, a.student_id FROM assessment_attempts a JOIN assessments s ON s.id=a.assessment_id WHERE a.status='IN_PROGRESS' AND (a.started_at + make_interval(mins => s.duration_minutes) <= now() OR COALESCE((SELECT (details->>'closeAt')::timestamptz FROM audit_logs WHERE action='ASSESSMENT_REOPEN_STARTED' AND entity_id=a.id ORDER BY created_at DESC LIMIT 1),s.end_time) <= now()) ORDER BY a.started_at LIMIT 500`;
   let finalized = 0;
   for (const candidate of attempts) {
     await db.$transaction(async (tx) => {
