@@ -4,7 +4,7 @@ import { getNavigationPages } from '@/config/navigation';
 import ThemeToggle from './theme-toggle';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 export default function Topbar() {
-  const { role, mobile, setMobile, read, notify, go, records, actor } = useWorkspace();
+  const { role, mobile, setMobile, read, notify, go, actor } = useWorkspace();
   const name = actor?.full_name || 'Account';
   return (
     <header className="topbar">
@@ -23,9 +23,18 @@ export default function Topbar() {
           aria-label="Go to Dashboard"
         >
           <img
-            src="/codeemy-technologies.png"
-            alt="CodeEmy Technologies"
+            src="/codeemy-logo-transparent.png"
+            alt=""
             className="topbar-brand-logo"
+            width={920}
+            height={360}
+          />
+          <img
+            src="/codeemy-logo-light.png"
+            alt=""
+            className="topbar-brand-logo topbar-brand-logo-dark"
+            width={920}
+            height={360}
           />
         </button>
         <span className="header-divider">/</span>

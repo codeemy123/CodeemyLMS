@@ -4378,21 +4378,35 @@ body {
 .topbar-brand-btn {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
 }
 .topbar-brand-logo {
-  height: 28px;
-  width: auto;
-  max-width: 120px;
-  object-fit: contain;
+  width: 120px;
+  height: auto;
   display: block;
 }
-@media (max-width: 640px) {
+.topbar-brand-logo-dark,
+[data-workspace-theme='dark'] .topbar-brand-logo:not(.topbar-brand-logo-dark) {
+  display: none;
+}
+[data-workspace-theme='dark'] .topbar-brand-logo-dark {
+  display: block;
+}
+@media (max-width: 1150px) {
+  .topbar-title .header-divider {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .main .topbar-title {
+    display: flex;
+    align-items: center;
+  }
   .topbar-brand-logo {
-    height: 23px;
-    max-width: 96px;
+    width: 104px;
   }
 }

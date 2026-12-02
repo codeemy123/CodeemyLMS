@@ -46,6 +46,23 @@ test('every student sidebar link navigates and shows the active screen', async (
   expect(errors).toEqual([]);
 });
 
+test('student top bar keeps the logo visible on mobile in both themes', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/student/dashboard');
+  const logoButton = page.getByRole('button', { name: 'Go to Dashboard' });
+  const lightLogo = logoButton.locator('img[src="/codeemy-logo-transparent.png"]');
+  const darkLogo = logoButton.locator('img[src="/codeemy-logo-light.png"]');
+  await expect(lightLogo).toBeInViewport();
+  await expect(lightLogo).toHaveJSProperty('naturalWidth', 920);
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  await expect(darkLogo).toBeInViewport();
+  await expect(darkLogo).toHaveJSProperty('naturalWidth', 920);
+  await expect(lightLogo).toBeHidden();
+  await page.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await logoButton.click();
+  await expect(page).toHaveURL('/student/dashboard');
+});
+
 test('student login explicitly reports unconnected Google and password reset', async ({ page }) => {
   await page.goto('/student/login');
   await page.getByRole('button', { name: 'Forgot password?' }).click();
