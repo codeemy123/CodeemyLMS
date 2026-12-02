@@ -5,6 +5,7 @@ import EmployeesManager from './employees-manager';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
 import LogoutReportModal from './logout-report-modal';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
+import ProfileMenu from './profile-menu';
 import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
 
 function StatusBadge({ status }) {
@@ -196,9 +197,12 @@ export default function HRDashboard({ actor }) {
             }}
             onAttendanceUpdated={load}
           />
-          <span className="ess-topbar-name">{actor.full_name}</span>
-          <span className="ess-topbar-role" style={{ background: 'rgba(219,39,119,.3)', color: '#fff' }}>HR</span>
-          <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
+          <ProfileMenu
+            actor={actor}
+            fallbackRole="HR"
+            roleBadgeStyle={{ background: 'rgba(219,39,119,.3)', color: '#fff' }}
+            onSignout={signout}
+          />
         </div>
       </header>
 

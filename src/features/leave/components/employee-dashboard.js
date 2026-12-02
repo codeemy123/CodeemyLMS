@@ -6,6 +6,7 @@ import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm } from './leav
 import LogoutReportModal from './logout-report-modal';
 import { SelfLogoutReportsView } from './logout-reports-view';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
+import ProfileMenu from './profile-menu';
 import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
 
 /* ─── Status helpers ─── */
@@ -561,9 +562,7 @@ export default function EmployeeDashboard({ actor }) {
             }}
             onAttendanceUpdated={loadAll}
           />
-          <span className="ess-topbar-name">{actor.full_name}</span>
-          <span className="ess-topbar-role">Employee</span>
-          <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
+          <ProfileMenu actor={actor} fallbackRole="Employee" onSignout={signout} />
         </div>
       </header>
 

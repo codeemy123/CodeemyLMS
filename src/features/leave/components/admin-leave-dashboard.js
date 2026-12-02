@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, LogOut } from 'lucide-react';
 import EmployeesManager from './employees-manager';
 import { AdminLogoutReportsView } from './logout-reports-view';
+import ProfileMenu from './profile-menu';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -414,9 +415,12 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
           />
         </div>
         <div className="ess-topbar-right">
-          <span className="ess-topbar-name">{actor?.full_name}</span>
-          <span className="ess-topbar-role" style={{ background: 'rgba(124,58,237,.3)', color: '#fff' }}>Admin / Mgmt</span>
-          <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
+          <ProfileMenu
+            actor={actor}
+            fallbackRole="Admin / Mgmt"
+            roleBadgeStyle={{ background: 'rgba(124,58,237,.3)', color: '#fff' }}
+            onSignout={signout}
+          />
         </div>
       </header>
       {content}

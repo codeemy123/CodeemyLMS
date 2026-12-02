@@ -5,6 +5,7 @@ import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateT
 import LogoutReportModal from './logout-report-modal';
 import { SelfLogoutReportsView } from './logout-reports-view';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
+import ProfileMenu from './profile-menu';
 import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
 
 function StatusBadge({ status }) {
@@ -226,9 +227,7 @@ export default function TLDashboard({ actor }) {
             }}
             onAttendanceUpdated={load}
           />
-          <span className="ess-topbar-name">{actor.full_name}</span>
-          <span className="ess-topbar-role">Team Leader</span>
-          <button className="ess-signout-btn" onClick={signout}>Sign Out</button>
+          <ProfileMenu actor={actor} fallbackRole="Team Leader" onSignout={signout} />
         </div>
       </header>
 
