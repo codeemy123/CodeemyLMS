@@ -36,7 +36,13 @@ export function AdminRecordForm({ entity, record, onSaved, onCancel }) {
         setOptions(data);
         setLookupReady(true);
       })
-      .catch((e) => setMessage(e.message));
+      .catch((e) =>
+        setMessage(
+          e.message === 'This action is not allowed for your role.'
+            ? 'Admin session required. If you signed in as a Student or Mentor in another tab, please sign in as Admin again.'
+            : e.message,
+        ),
+      );
   }, []);
   return (
     <form
@@ -59,7 +65,11 @@ export function AdminRecordForm({ entity, record, onSaved, onCancel }) {
           setMessage(config.label + ' saved to database.');
           await onSaved?.();
         } catch (e) {
-          setMessage(e.message);
+          setMessage(
+            e.message === 'This action is not allowed for your role.'
+              ? 'Admin session required. If you signed in as a Student or Mentor in another tab, please sign in as Admin again.'
+              : e.message,
+          );
         } finally {
           setBusy(false);
         }

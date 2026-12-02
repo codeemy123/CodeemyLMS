@@ -17,7 +17,11 @@ export default function AdminCollection({ entity }) {
       setRecords((await api('/api/admin/records/' + entity)).records);
       setLoaded(true);
     } catch (e) {
-      setMessage(e.message);
+      setMessage(
+        e.message === 'This action is not allowed for your role.'
+          ? 'Admin session required. If you signed in as a Student or Mentor in another tab, please sign in as Admin again.'
+          : e.message,
+      );
     }
   }
   useEffect(() => {
