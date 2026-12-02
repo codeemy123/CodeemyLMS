@@ -1,4 +1,5 @@
 import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
+import { ApiError } from '@/lib/server/api';
 import { MANAGER_ROLES, HR_ROLES } from '@/lib/leave-roles';
 import { isWithin24Hours } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
@@ -40,22 +41,33 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
     where.employee = employeeWhere;
   }
 
-  const rows = await db.daily_logout_reports.findMany({
-    where,
-    orderBy: [{ report_date: 'desc' }, { created_at: 'desc' }],
-    include: {
-      employee: {
-        select: {
-          id: true,
-          full_name: true,
-          email: true,
-          department: true,
-          phone: true,
-          emp_role: true,
+  let rows;
+  try {
+    rows = await db.daily_logout_reports.findMany({
+      where,
+      orderBy: [{ report_date: 'desc' }, { created_at: 'desc' }],
+      include: {
+        employee: {
+          select: {
+            id: true,
+            full_name: true,
+            email: true,
+            department: true,
+            phone: true,
+            emp_role: true,
+          },
         },
       },
-    },
-  });
+    });
+  } catch (err) {
+    if (err?.code === 'P2021' || err?.code === 'P2022') {
+      throw new ApiError(503, 'Daily logout reports table is missing. Run the latest database migration (npx prisma migrate deploy).');
+    }
+    if (err?.code === 'P1010') {
+      throw new ApiError(503, 'Database permission missing on daily_logout_reports. Apply the latest migration grants.');
+    }
+    throw err;
+  }
 
   const reports = rows.map((r) => ({
     ...r,

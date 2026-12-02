@@ -4,6 +4,7 @@ import { CheckCircle2, LogOut } from 'lucide-react';
 import EmployeesManager from './employees-manager';
 import { AdminLogoutReportsView } from './logout-reports-view';
 import ProfileMenu from './profile-menu';
+import { LeaveDocumentBadge, LeaveDocumentPreview } from './leave-document-preview';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -33,7 +34,7 @@ function fmtDateTime(d) {
 }
 
 /* ─── Generic Action Modal ─── */
-function ActionModal({ title, details, apiUrl, onClose, onDone }) {
+function ActionModal({ title, details, documentUrl, apiUrl, onClose, onDone }) {
   const [action, setAction] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -64,6 +65,7 @@ function ActionModal({ title, details, apiUrl, onClose, onDone }) {
           {details.map(d => (
             <div key={d.label} className="ess-detail-row"><span>{d.label}</span><span>{d.value}</span></div>
           ))}
+          <LeaveDocumentPreview url={documentUrl} />
           <div className="ess-review-actions" style={{ marginTop: 16 }}>
             <button className={`ess-action-btn approve ${action === 'APPROVE' ? 'selected' : ''}`} onClick={() => setAction('APPROVE')}>✔ Final Approve</button>
             <button className={`ess-action-btn reject ${action === 'REJECT' ? 'selected' : ''}`} onClick={() => setAction('REJECT')}>✕ Reject</button>
@@ -205,7 +207,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
               <div className="ess-table-wrap">
                 <table className="ess-table">
                   <thead><tr>
-                    <th>Employee</th><th>Type</th><th>Subject</th><th>Dates</th><th>Applied Date &amp; Time</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
+                    <th>Employee</th><th>Type</th><th>Subject</th><th>Dates</th><th>Applied Date &amp; Time</th><th>Doc</th><th>TL ✅</th><th>HR ✅</th><th>Action</th>
                   </tr></thead>
                   <tbody>
                     {leaves.map(l => (
@@ -218,6 +220,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                           <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
+                        <td><LeaveDocumentBadge url={l.document_url} /></td>
                         <td>
                           {l.tl_reviewed_at ? (
                             <span className="ess-approved-tick">✅ {l.tl_reviewer?.full_name || 'TL'}</span>
@@ -329,7 +332,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
                         </td>
                         <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
                         <td><StatusBadge status={l.status} /></td>
-                        <td>{l.document_url ? <a href={l.document_url} target="_blank" rel="noreferrer">📎</a> : '—'}</td>
+                        <td><LeaveDocumentBadge url={l.document_url} /></td>
                       </tr>
                     ))}
                   </tbody>
@@ -361,6 +364,7 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
       {modal?.type === 'leave' && (
         <ActionModal
           title={`Final Approval — ${modal.item.employee?.full_name}`}
+          documentUrl={modal.item.document_url}
           apiUrl={`/api/leave/${modal.item.id}/admin-action`}
           details={[
             { label: 'Applied At', value: fmtDateTime(modal.item.created_at) },

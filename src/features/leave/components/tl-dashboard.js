@@ -7,6 +7,7 @@ import { SelfLogoutReportsView } from './logout-reports-view';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
 import ProfileMenu from './profile-menu';
 import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
+import { LeaveDocumentBadge, LeaveDocumentPreview } from './leave-document-preview';
 
 function StatusBadge({ status }) {
   const MAP = {
@@ -25,7 +26,7 @@ function StatusBadge({ status }) {
 }
 
 /* ─── Generic Action Modal (works for Leave, Permission/OD, Attendance) ─── */
-function ActionModal({ title, details, apiUrl, onClose, onDone }) {
+function ActionModal({ title, details, documentUrl, apiUrl, onClose, onDone }) {
   const [action, setAction] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -60,6 +61,7 @@ function ActionModal({ title, details, apiUrl, onClose, onDone }) {
               <span>{d.value}</span>
             </div>
           ))}
+          <LeaveDocumentPreview url={documentUrl} />
           <div className="ess-review-actions" style={{ marginTop: 16 }}>
             <button className={`ess-action-btn approve ${action === 'APPROVE' ? 'selected' : ''}`} onClick={() => setAction('APPROVE')}>✔ Approve</button>
             <button className={`ess-action-btn reject ${action === 'REJECT' ? 'selected' : ''}`} onClick={() => setAction('REJECT')}>✕ Reject</button>
@@ -305,7 +307,7 @@ export default function TLDashboard({ actor }) {
                 <div className="ess-table-wrap">
                   <table className="ess-table">
                     <thead><tr>
-                      <th>Employee</th><th>Leave Type</th><th>Subject</th><th>Leave Dates</th><th>Applied Date &amp; Time</th><th>Action</th>
+                      <th>Employee</th><th>Leave Type</th><th>Subject</th><th>Leave Dates</th><th>Applied Date &amp; Time</th><th>Doc</th><th>Action</th>
                     </tr></thead>
                     <tbody>
                       {leaves.map(l => (
@@ -318,6 +320,7 @@ export default function TLDashboard({ actor }) {
                             <div style={{ fontSize: 11, color: '#6366f1', marginTop: 2 }}>🕒 Applied: {fmtDateTime(l.created_at)}</div>
                           </td>
                           <td style={{ whiteSpace: 'nowrap' }}><strong style={{ fontSize: 13, color: '#1e293b' }}>{fmtDateTime(l.created_at)}</strong></td>
+                          <td><LeaveDocumentBadge url={l.document_url} /></td>
                           <td><button className="ess-btn primary sm" onClick={() => openLeaveModal(l)}>Review →</button></td>
                         </tr>
                       ))}
@@ -511,6 +514,7 @@ export default function TLDashboard({ actor }) {
       {modal?.type === 'leave' && (
         <ActionModal
           title={`Review Leave — ${modal.item.employee?.full_name}`}
+          documentUrl={modal.item.document_url}
           apiUrl={`/api/leave/${modal.item.id}/tl-action`}
           details={[
             { label: 'Applied At', value: fmtDateTime(modal.item.created_at) },
