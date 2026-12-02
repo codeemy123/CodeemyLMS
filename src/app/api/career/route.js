@@ -7,7 +7,7 @@ export const GET = authenticated(async (_request, _context, actor, db) => {
     opportunities: await db.resources.findMany({
       where: {
         resource_type: 'CAREER',
-        ...(actor.role === 'ADMIN'
+        ...(actor.role === 'ADMINs'
           ? {}
           : { OR: [{ course_id: null }, { course_id: { in: courses.map((c) => c.id) } }] }),
       },
