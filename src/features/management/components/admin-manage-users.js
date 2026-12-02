@@ -45,6 +45,16 @@ export default function AdminManageUsers() {
   const [actionMenuId, setActionMenuId] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
   const [editForm, setEditForm] = useState({ full_name: '', phone: '', status: 'ACTIVE' });
+  const [creatingRole, setCreatingRole] = useState(null); // 'ADMIN' | 'MENTOR' | 'STUDENT' | null
+  const [createForm, setCreateForm] = useState({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+    expertise: '',
+    college: '',
+    batchId: '',
+  });
   const [mappingUser, setMappingUser] = useState(null);
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -190,6 +200,38 @@ export default function AdminManageUsers() {
     }
   }
 
+  async function createUser(e) {
+    e.preventDefault();
+    if (!creatingRole) return;
+    setSaving(true);
+    setMessage('');
+    setStatusNote('');
+    try {
+      await api('/api/admin/accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          role: creatingRole,
+          fullName: createForm.fullName,
+          email: createForm.email,
+          phone: createForm.phone,
+          password: createForm.password,
+          expertise: creatingRole === 'MENTOR' ? createForm.expertise : undefined,
+          college: creatingRole === 'STUDENT' ? createForm.college : undefined,
+          batchId: creatingRole !== 'ADMIN' && createForm.batchId ? createForm.batchId : undefined,
+        }),
+      });
+      const label = creatingRole === 'ADMIN' ? 'Admin' : creatingRole === 'MENTOR' ? 'Teacher' : 'Student';
+      setCreatingRole(null);
+      setCreateForm({ fullName: '', email: '', phone: '', password: '', expertise: '', college: '', batchId: '' });
+      setStatusNote(`${label} created and enabled! They can now log in immediately.`);
+      await loadUsers();
+    } catch (err) {
+      setMessage(err.message || 'Could not create user.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveBatchMapping(e) {
     e.preventDefault();
     if (!mappingUser || !selectedBatchId) return;
@@ -228,19 +270,18 @@ export default function AdminManageUsers() {
         <div className="users-hub-banner-actions">
           <button
             type="button"
-            className="users-banner-btn secondary"
-            onClick={() => go('Account Approvals')}
-          >
-            <span>Offline Enrollments</span>
-            <span className="users-banner-badge">{pendingCount}</span>
-          </button>
-          <button
-            type="button"
             className="users-banner-btn primary"
-            onClick={() => go('Account Approvals')}
+            onClick={() => {
+              setEditingUser(null);
+              setMappingUser(null);
+              setCreatingRole(activeTab);
+              setCreateForm({ fullName: '', email: '', phone: '', password: '', expertise: '', college: '', batchId: '' });
+            }}
           >
             <Plus size={15} />
-            <span>Create User</span>
+            <span>
+              Create {activeTab === 'ADMIN' ? 'Admin' : activeTab === 'MENTOR' ? 'Teacher' : 'Student'}
+            </span>
           </button>
         </div>
       </div>
@@ -262,6 +303,7 @@ export default function AdminManageUsers() {
                   setPage(1);
                   setEditingUser(null);
                   setMappingUser(null);
+                  setCreatingRole(null);
                 }}
               >
                 <Icon size={18} />
@@ -298,6 +340,99 @@ export default function AdminManageUsers() {
           <p role="status" style={{ color: '#059669', fontSize: 13, fontWeight: 600, margin: '0 0 12px' }}>
             {statusNote}
           </p>
+        )}
+
+        {/* Inline Create User Card (Section-wise: Admin / Teacher / Student) */}
+        {creatingRole && (
+          <form className="users-edit-card" onSubmit={createUser}>
+            <h3>
+              Create New {creatingRole === 'ADMIN' ? 'Admin' : creatingRole === 'MENTOR' ? 'Teacher' : 'Student'}
+            </h3>
+            <div className="users-edit-grid">
+              <label>
+                Full Name
+                <input
+                  value={createForm.fullName}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, fullName: e.target.value }))}
+                  placeholder="Enter full name"
+                  required
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  type="email"
+                  value={createForm.email}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="user@codeemy.in"
+                  required
+                />
+              </label>
+              <label>
+                Phone Number
+                <input
+                  value={createForm.phone}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder="+91 9876543210"
+                />
+              </label>
+              <label>
+                Login Password
+                <input
+                  type="password"
+                  minLength={6}
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+                  placeholder="Min 6 characters"
+                  required
+                />
+              </label>
+              {creatingRole === 'MENTOR' && (
+                <label>
+                  Expertise / Subject (optional)
+                  <input
+                    value={createForm.expertise}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, expertise: e.target.value }))}
+                    placeholder="e.g. Python, Full Stack"
+                  />
+                </label>
+              )}
+              {creatingRole === 'STUDENT' && (
+                <label>
+                  College / Institution (optional)
+                  <input
+                    value={createForm.college}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, college: e.target.value }))}
+                    placeholder="College name"
+                  />
+                </label>
+              )}
+              {creatingRole !== 'ADMIN' && (
+                <label>
+                  Assign to Batch (optional)
+                  <select
+                    value={createForm.batchId}
+                    onChange={(e) => setCreateForm((f) => ({ ...f, batchId: e.target.value }))}
+                  >
+                    <option value="">-- Optional: Select Batch --</option>
+                    {batches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} {b.courses?.title ? `(${b.courses.title})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            <div className="users-edit-actions">
+              <button type="button" className="btn secondary" onClick={() => setCreatingRole(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn" disabled={saving}>
+                {saving ? 'Creating…' : `Create ${creatingRole === 'ADMIN' ? 'Admin' : creatingRole === 'MENTOR' ? 'Teacher' : 'Student'}`}
+              </button>
+            </div>
+          </form>
         )}
 
         {/* Inline Edit Card */}

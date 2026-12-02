@@ -1,11 +1,123 @@
 import { authenticated } from '@/lib/server/auth';
 import { firebaseAuth } from '@/lib/server/firebase';
-import { roleAllowed, jsonBody, text, choice, ApiError } from '@/lib/server/api';
+import { roleAllowed, jsonBody, text, choice, uuid, ApiError } from '@/lib/server/api';
 import { ensureAcademicIdentity } from '@/lib/server/academic-identity';
 export const runtime = 'nodejs';
+
 export const POST = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN']);
   const body = await jsonBody(request);
+
+  // Mode 1: Direct user creation by Admin (Manage Users -> + Create User)
+  if (!body.firebaseUid && body.email) {
+    const email = text(body.email, 255).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new ApiError(400, 'Enter a valid email address.');
+    }
+    const fullName = text(body.fullName, 150);
+    const phone = body.phone ? text(body.phone, 20, false) : null;
+    const role = choice(body.role || 'STUDENT', ['ADMIN', 'MENTOR', 'STUDENT']);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (password.length < 6 || password.length > 128) {
+      throw new ApiError(400, 'Password must be between 6 and 128 characters.');
+    }
+    const batchId = body.batchId ? uuid(body.batchId) : null;
+    const expertise = body.expertise ? text(body.expertise, 200, false) : null;
+    const college = body.college ? text(body.college, 200, false) : null;
+
+    const existing = await db.users.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new ApiError(409, 'An account with this email already exists.');
+    }
+
+    const auth = firebaseAuth();
+    let fbUser;
+    try {
+      fbUser = await auth.getUserByEmail(email);
+      fbUser = await auth.updateUser(fbUser.uid, {
+        password,
+        displayName: fullName,
+        disabled: false,
+      });
+    } catch (err) {
+      if (err?.code === 'auth/user-not-found') {
+        fbUser = await auth.createUser({
+          email,
+          password,
+          displayName: fullName,
+          emailVerified: true,
+        });
+      } else {
+        throw new ApiError(400, err?.message || 'Could not provision Firebase authentication account.');
+      }
+    }
+
+    const user = await db.$transaction(async (tx) => {
+      const created = await tx.users.create({
+        data: {
+          firebase_uid: fbUser.uid,
+          email,
+          full_name: fullName,
+          phone,
+          role,
+          status: 'ACTIVE',
+        },
+        select: { id: true, email: true, full_name: true, phone: true, role: true, status: true, created_at: true },
+      });
+
+      if (role === 'STUDENT' || role === 'MENTOR') {
+        await ensureAcademicIdentity(tx, created, { createdAt: new Date() });
+      }
+      if (role === 'MENTOR' && expertise) {
+        await tx.mentor_profiles.upsert({
+          where: { user_id: created.id },
+          create: { user_id: created.id, expertise },
+          update: { expertise },
+        });
+      }
+      if (role === 'STUDENT' && college) {
+        await tx.student_profiles.upsert({
+          where: { user_id: created.id },
+          create: { user_id: created.id, college },
+          update: { college },
+        });
+      }
+      if (batchId) {
+        const batch = await tx.batches.findUnique({ where: { id: batchId }, select: { id: true } });
+        if (!batch) throw new ApiError(400, 'Selected batch was not found.');
+        if (role === 'STUDENT') {
+          await tx.batch_members.upsert({
+            where: { batch_id_student_id: { batch_id: batchId, student_id: created.id } },
+            create: { batch_id: batchId, student_id: created.id },
+            update: {},
+          });
+        } else if (role === 'MENTOR') {
+          await tx.batches.update({
+            where: { id: batchId },
+            data: { mentor_id: created.id, updated_at: new Date() },
+          });
+        }
+      }
+
+      await tx.audit_logs.create({
+        data: {
+          user_id: actor.id,
+          entity_id: created.id,
+          entity_type: 'people',
+          action: 'ADMIN_USER_CREATED',
+          details: { role, email },
+        },
+      });
+      return created;
+    });
+
+    return { user };
+  }
+
+  // Mode 2: Existing Firebase UID mapping
   const uid = text(body.firebaseUid, 128);
   const role = choice(body.role, ['STUDENT', 'MENTOR']);
   let identity;
