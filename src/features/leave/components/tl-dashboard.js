@@ -133,6 +133,7 @@ export default function TLDashboard({ actor }) {
   const [attRecords, setAttRecords] = useState([]);
   const [musterRecords, setMusterRecords] = useState([]);
   const [myLeaves, setMyLeaves] = useState([]);
+  const [attRefreshKey, setAttRefreshKey] = useState(0);
   const [myPerms, setMyPerms] = useState([]);
   const [myAtt, setMyAtt] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -226,6 +227,7 @@ export default function TLDashboard({ actor }) {
               setReportModal(reportConfig);
             }}
             onAttendanceUpdated={load}
+            refreshTrigger={attRefreshKey}
           />
           <ProfileMenu actor={actor} fallbackRole="Team Leader" onSignout={signout} />
         </div>
@@ -564,7 +566,7 @@ export default function TLDashboard({ actor }) {
         <ApplyPermissionForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
       )}
       {modal?.type === 'apply-att' && (
-        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
+        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); setAttRefreshKey((k) => k + 1); load(); }} />
       )}
 
       {/* Logout Report Modal */}

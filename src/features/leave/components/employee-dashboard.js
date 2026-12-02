@@ -460,6 +460,7 @@ export default function EmployeeDashboard({ actor }) {
   const [modal, setModal] = useState(null); // 'apply-leave' | 'apply-perm' | 'apply-att'
   const [reportModal, setReportModal] = useState(null); // { open, reportType, existingReport, isEnforcedLogout }
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [attRefreshKey, setAttRefreshKey] = useState(0);
 
   const { navigateTo, openModal } = useDashboardNavigation({
     view: activePage,
@@ -561,6 +562,7 @@ export default function EmployeeDashboard({ actor }) {
               setReportModal(reportConfig);
             }}
             onAttendanceUpdated={loadAll}
+            refreshTrigger={attRefreshKey}
           />
           <ProfileMenu actor={actor} fallbackRole="Employee" onSignout={signout} />
         </div>
@@ -654,7 +656,7 @@ export default function EmployeeDashboard({ actor }) {
         <ApplyPermissionForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); loadAll(); }} />
       )}
       {modal === 'apply-att' && (
-        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); loadAll(); }} />
+        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); setAttRefreshKey((k) => k + 1); loadAll(); }} />
       )}
       {reportModal?.open && (
         <LogoutReportModal

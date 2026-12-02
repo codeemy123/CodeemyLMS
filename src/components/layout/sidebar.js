@@ -2,8 +2,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
-import { ChevronDown, LogOut } from 'lucide-react';
-import { adminLearningManager, navigation } from '@/config/navigation';
+import { ChevronDown, Landmark, LogOut } from 'lucide-react';
+import { adminInstituteManager, adminLearningManager, navigation } from '@/config/navigation';
 import { workspaceHref } from '@/lib/routes';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 function NavigationLink({ onNavigate, children, eager = false, ...props }) {
@@ -25,6 +25,7 @@ export default function Sidebar() {
   const { role, page, mobile, unreadCount, approvalCount, go, changeRole, signOut } =
     useWorkspace();
   const [learningOpen, setLearningOpen] = useState(true);
+  const [instituteOpen, setInstituteOpen] = useState(true);
   return (
     <aside className={'sidebar ' + (mobile ? 'open' : '')}>
       <NavigationLink
@@ -82,6 +83,41 @@ export default function Sidebar() {
                 {learningOpen && (
                   <div className="learning-manager-links">
                     {adminLearningManager.map(([label, ManagerIcon]) => (
+                      <NavigationLink
+                        key={label}
+                        href={workspaceHref(role, label)}
+                        className={page === label ? 'active' : ''}
+                        aria-current={page === label ? 'page' : undefined}
+                        onNavigate={(event) => {
+                          event.preventDefault();
+                          go(label);
+                        }}
+                      >
+                        <ManagerIcon size={15} />
+                        {label}
+                      </NavigationLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {role === 'Admin' && n === 'Courses' && (
+              <div className="learning-manager">
+                <button
+                  type="button"
+                  className="learning-manager-toggle"
+                  aria-expanded={instituteOpen}
+                  onClick={() => setInstituteOpen((open) => !open)}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+                    <Landmark size={15} />
+                    <span>Institute Manager</span>
+                  </span>
+                  <ChevronDown size={16} className={instituteOpen ? 'open' : ''} />
+                </button>
+                {instituteOpen && (
+                  <div className="learning-manager-links">
+                    {adminInstituteManager.map(([label, ManagerIcon]) => (
                       <NavigationLink
                         key={label}
                         href={workspaceHref(role, label)}

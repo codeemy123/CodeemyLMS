@@ -288,7 +288,7 @@ export default function LogoutReportModal({
           {/* ═════════ FORM A: SALES EMPLOYEE ═════════ */}
           {reportType === 'SALES_EMP' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total Bookings</span>
                   <input
@@ -315,7 +315,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Booked Revenue (₹)</span>
                   <input
@@ -342,7 +342,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Pending Revenue (₹)</span>
                   <input
@@ -402,7 +402,7 @@ export default function LogoutReportModal({
           {/* ═════════ FORM B: SALES TL ═════════ */}
           {reportType === 'SALES_TL' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>TL Name</span>
                   <input type="text" value={actor?.full_name || ''} disabled readOnly style={{ background: '#f8fafc' }} />
@@ -419,7 +419,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Role / Designation</span>
                   <input
@@ -444,7 +444,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total Booked Count</span>
                   <input
@@ -471,7 +471,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total Booked Revenue (₹)</span>
                   <input
@@ -498,7 +498,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total Pending Revenue (₹)</span>
                   <input
@@ -531,7 +531,7 @@ export default function LogoutReportModal({
           {/* ═════════ FORM C: MARKETING EMPLOYEE ═════════ */}
           {reportType === 'MKT_EMP' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Employee Name</span>
                   <input type="text" value={actor?.full_name || ''} disabled readOnly style={{ background: '#f8fafc' }} />
@@ -548,7 +548,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Today&apos;s Target</span>
                   <input
@@ -574,7 +574,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>WhatsApp / Email Leads</span>
                   <input
@@ -599,7 +599,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 12 }}>
+              <div className="ess-lr-grid-1-2">
                 <label className="ess-field">
                   <span>Total College Count</span>
                   <input
@@ -712,7 +712,7 @@ export default function LogoutReportModal({
           {/* ═════════ FORM D: MARKETING TL ═════════ */}
           {reportType === 'MKT_TL' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>TL Name</span>
                   <input type="text" value={actor?.full_name || ''} disabled readOnly style={{ background: '#f8fafc' }} />
@@ -729,7 +729,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total Team Count</span>
                   <input
@@ -756,7 +756,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total College Count</span>
                   <input
@@ -784,7 +784,7 @@ export default function LogoutReportModal({
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div className="ess-lr-grid-2">
                 <label className="ess-field">
                   <span>Total WhatsApp Leads</span>
                   <input

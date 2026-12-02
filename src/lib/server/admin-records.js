@@ -195,8 +195,8 @@ export async function saveAdminRecord(db, actor, entity, id, body) {
       if (id && entity === 'careers' && existing.resource_type !== 'CAREER')
         throw new ApiError(404, 'Career opportunity not found.');
       if (entity === 'people') {
-        if (existing.role === 'ADMIN')
-          throw new ApiError(403, 'Admin identities cannot be modified here.');
+        if (existing.role === 'ADMIN' && existing.id === actor.id && changes.status && changes.status !== 'ACTIVE')
+          throw new ApiError(403, 'You cannot deactivate your own active Admin account.');
         if (changes.status === 'ACTIVE') {
           const registration = await tx.audit_logs.findFirst({
             where: { entity_id: id, action: 'REGISTRATION_REQUESTED' },
@@ -364,8 +364,8 @@ export async function removeAdminRecord(db, actor, entity, id) {
       if (entity === 'careers' && record.resource_type !== 'CAREER')
         throw new ApiError(404, 'Career opportunity not found.');
       if (entity === 'people') {
-        if (record.role === 'ADMIN')
-          throw new ApiError(403, 'Admin identities cannot be removed here.');
+        if (record.id === actor.id)
+          throw new ApiError(403, 'You cannot remove your own active Admin account.');
         await tx.users.update({
           where: { id },
           data: { status: 'INACTIVE', updated_at: new Date() },

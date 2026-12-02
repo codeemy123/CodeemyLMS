@@ -128,6 +128,7 @@ export default function HRDashboard({ actor }) {
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
   const [reportModal, setReportModal] = useState(null);
+  const [attRefreshKey, setAttRefreshKey] = useState(0);
 
   const { navigateTo: setTabNav, openModal } = useDashboardNavigation({
     view: tab,
@@ -196,6 +197,7 @@ export default function HRDashboard({ actor }) {
               setReportModal(reportConfig);
             }}
             onAttendanceUpdated={load}
+            refreshTrigger={attRefreshKey}
           />
           <ProfileMenu
             actor={actor}
@@ -573,7 +575,7 @@ export default function HRDashboard({ actor }) {
         <ApplyPermissionForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
       )}
       {modal?.type === 'apply-att' && (
-        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); load(); }} />
+        <ApplyAttendanceForm onClose={() => setModal(null)} onSuccess={() => { setModal(null); setAttRefreshKey((k) => k + 1); load(); }} />
       )}
 
       {/* Logout Report Modal */}

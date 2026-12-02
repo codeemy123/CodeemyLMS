@@ -1406,3 +1406,33 @@
 .ess-balance-used { font-size: 11px; color: var(--ess-text-muted); margin-bottom: 8px; font-weight: 500; }
 .ess-balance-bar { height: 5px; background: #e2e8f0; border-radius: 10px; overflow: hidden; }
 .ess-balance-bar-fill { height: 100%; border-radius: 10px; transition: width .6s cubic-bezier(.22,1,.36,1); }
+
+/* ── Logout Report Modal & Topbar Mobile Alignment ── */
+.ess-lr-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.ess-lr-grid-1-2 {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .ess-lr-grid-2,
+  .ess-lr-grid-1-2 {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .ess-form-actions {
+    flex-wrap: wrap;
+  }
+  .ess-form-actions > button {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 520px) {
+  .ess-profile-trigger .ess-topbar-role {
+    display: none;
+  }
+}

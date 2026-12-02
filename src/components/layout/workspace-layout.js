@@ -850,8 +850,11 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
               'Live Classes',
               'Webinars',
               'Quiz',
-              'Manage Tasks',
               '1:1 Consultations',
+              'Manage Users',
+              'Institute Profile',
+              'Manage Roles',
+              'Achievers',
               'Projects',
               'Assessments',
               'Certificates',
@@ -874,7 +877,6 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
               'Notifications',
               'Assignments',
               'Quiz',
-              'Manage Tasks',
               'Account Approvals',
               'Learning Materials',
               'Progress',
@@ -910,7 +912,7 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
               </p>
             </div>
             {page === 'Dashboard' && today && (
-              <Button secondary onClick={() => go('Classes')}>
+              <Button secondary onClick={() => go(role === 'Admin' ? 'Live Classes' : 'Classes')}>
                 <CalendarDays size={14} /> {today}
               </Button>
             )}
@@ -920,7 +922,7 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
               {role === 'Admin' && children}
               <DatabaseOutcomes kind={page.toLowerCase()} />
             </>
-          ) : page === 'Leaderboard' ? (
+          ) : page === 'Leaderboard' || page === 'Achievers' ? (
             <DatabaseLeaderboard />
           ) : page === 'Assessments' ? (
             <>
@@ -970,8 +972,6 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
             <DatabaseAssignments />
           ) : page === 'Quiz' ? (
             <DatabaseAssignments label="Quiz" />
-          ) : page === 'Manage Tasks' ? (
-            <DatabaseAssignments label="Task" />
           ) : page === 'Dashboard' ? (
             <DatabaseDashboard />
           ) : ['Students', 'Mentors'].includes(page) ? (

@@ -450,7 +450,7 @@ export function ApplyAttendanceForm({ onClose, onSuccess }) {
               />
             </label>
             <label className="ess-field">
-              <span>Shift Out Time</span>
+              <span>Shift Out Time <small style={{ fontWeight: 400, color: '#64748b' }}>(leave blank if checking in now)</small></span>
               <input
                 type="time"
                 value={form.shift_out}

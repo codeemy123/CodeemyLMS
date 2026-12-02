@@ -50,3 +50,37 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     }),
   };
 });
+
+export const PATCH = authenticated(async (request, _context, actor, db) => {
+  roleAllowed(actor, ['ADMIN']);
+  const body = await jsonBody(request);
+  const batchId = uuid(body.batchId);
+  const batch = await db.batches.findUnique({ where: { id: batchId } });
+  if (!batch) throw new ApiError(404, 'Batch not found.');
+
+  if (body.mentorId) {
+    const mentorId = uuid(body.mentorId);
+    const mentor = await db.users.findFirst({ where: { id: mentorId, role: 'MENTOR' } });
+    if (!mentor) throw new ApiError(400, 'Select a valid teacher.');
+    const updated = await db.batches.update({
+      where: { id: batchId },
+      data: { mentor_id: mentorId, updated_at: new Date() },
+      select: { id: true, name: true, mentor_id: true },
+    });
+    return { mapped: true, batch: updated };
+  }
+
+  if (body.studentId) {
+    const studentId = uuid(body.studentId);
+    const student = await db.users.findFirst({ where: { id: studentId, role: 'STUDENT' } });
+    if (!student) throw new ApiError(400, 'Select a valid student.');
+    await db.batch_members.upsert({
+      where: { batch_id_student_id: { batch_id: batchId, student_id: studentId } },
+      create: { batch_id: batchId, student_id: studentId },
+      update: {},
+    });
+    return { mapped: true, batchId, studentId };
+  }
+
+  throw new ApiError(400, 'Specify mentorId or studentId to map.');
+});

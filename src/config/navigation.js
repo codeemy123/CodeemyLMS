@@ -31,6 +31,8 @@ import {
   Megaphone,
   Activity,
   Trophy,
+  Building2,
+  Landmark,
 } from 'lucide-react';
 
 export const navigation = {
@@ -77,7 +79,6 @@ export const navigation = {
     ['Attendance', Check],
     ['Assessments', ListChecks],
     ['Projects', FolderKanban],
-    ['Certificates', Award],
     ['Career', BriefcaseBusiness],
     ['Reports', ChartNoAxesCombined],
     ['Notifications', Bell],
@@ -95,8 +96,15 @@ export const adminLearningManager = [
   ['Manage Books', BookOpen],
   ['Study Materials', FileText],
   ['Quiz', ClipboardList],
-  ['Manage Tasks', ListChecks],
   ['1:1 Consultations', MessageSquare],
+];
+
+export const adminInstituteManager = [
+  ['Manage Users', Users],
+  ['Institute Profile', Building2],
+  ['Manage Roles', ShieldCheck],
+  ['Achievers', Trophy],
+  ['Certificates', Award],
 ];
 
 export function getNavigationPages(role) {

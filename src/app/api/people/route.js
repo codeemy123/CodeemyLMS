@@ -8,7 +8,7 @@ export const GET = authenticated(async (_request, _context, actor, db) => {
       actor.role === 'ADMIN'
         ? {}
         : { role: 'STUDENT', batch_members: { some: { batches: { mentor_id: actor.id } } } },
-    select: { id: true, full_name: true, email: true, phone: true, role: true, status: true },
+    select: { id: true, full_name: true, email: true, phone: true, role: true, status: true, created_at: true },
     orderBy: { full_name: 'asc' },
   });
   return { users };

@@ -4,7 +4,46 @@ import { requireSession } from '@/lib/server/data-access';
 import { discoverRecordings, zoomApi, occurrencePath } from '@/lib/server/zoom';
 import { objectUrl } from '@/lib/server/r2';
 export const GET = authenticated(async (request, _context, actor, db) => {
-  const classId = uuid(new URL(request.url).searchParams.get('classId'));
+  const params = new URL(request.url).searchParams;
+  if (params.get('all') === '1') {
+    roleAllowed(actor, ['ADMIN']);
+    try {
+      const recordings = await db.zoom_recordings.findMany({
+        orderBy: { created_at: 'desc' },
+        include: {
+          zoom_class_links: {
+            select: {
+              class_id: true,
+              class_sessions: {
+                select: {
+                  id: true,
+                  title: true,
+                  batches: { select: { id: true, name: true, course_id: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      return {
+        recordings: recordings.map(({ object_key, size_bytes, zoom_class_links, ...r }) => ({
+          ...r,
+          size: size_bytes?.toString() || null,
+          url: r.status === 'READY' && object_key ? objectUrl(object_key) : null,
+          class_title: zoom_class_links?.class_sessions?.title || null,
+          course_id: zoom_class_links?.class_sessions?.batches?.course_id || null,
+          batch_name: zoom_class_links?.class_sessions?.batches?.name || null,
+        })),
+      };
+    } catch (err) {
+      if (err.code === 'P2021' || err.code === 'P2022') {
+        return { recordings: [] };
+      }
+      throw err;
+    }
+  }
+
+  const classId = uuid(params.get('classId'));
   await requireSession(db, actor, classId);
   const recordings = await db.zoom_recordings.findMany({
     where: {

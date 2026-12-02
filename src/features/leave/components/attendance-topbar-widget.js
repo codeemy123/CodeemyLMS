@@ -75,6 +75,7 @@ export default function AttendanceTopbarWidget({
   onCheckInClick,
   onRequestReportModal,
   onAttendanceUpdated,
+  refreshTrigger = 0,
 }) {
   const [attData, setAttData] = useState({
     loading: true,
@@ -108,7 +109,7 @@ export default function AttendanceTopbarWidget({
 
   useEffect(() => {
     fetchToday();
-  }, [fetchToday]);
+  }, [fetchToday, refreshTrigger]);
 
   // Handle popstate for checkout modal
   useEffect(() => {

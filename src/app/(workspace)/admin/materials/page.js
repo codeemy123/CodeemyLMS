@@ -1,5 +1,5 @@
-import AdminContent from '@/features/management/components/admin-content';
+import AdminMaterialsHub from '@/features/management/components/admin-materials-hub';
 
 export default function AdminMaterialsPage() {
-  return <AdminContent resourcesOnly resourceLabel="Study materials" />;
+  return <AdminMaterialsHub />;
 }
