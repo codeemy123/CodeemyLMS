@@ -1,7 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Mail, LockKeyhole, Eye, EyeOff, ArrowRight, Sparkles, ShieldCheck } from 'lucide-react';
-import { login, authMessage } from '@/features/auth/client';
+import { login, completeGoogleRedirect, authMessage } from '@/features/auth/client';
 import LegalFooter from '@/components/legal/legal-footer';
 export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
@@ -9,11 +9,27 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  useEffect(() => {
+    let active = true;
+    completeGoogleRedirect()
+      .then((result) => {
+        if (!active || !result) return;
+        if (typeof result === 'string') window.location.assign(result);
+        else setMessage('This email is not registered yet. Ask your Admin to add your account in Manage Users.');
+      })
+      .catch((error) => {
+        if (active) setMessage(authMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   async function submit(google = false) {
     setBusy(true);
     setMessage('');
     try {
       const result = await login(email.trim(), password, google);
+      if (result?.redirecting) return;
       if (typeof result === 'string') window.location.assign(result);
       else {
         setMessage('This email is not registered yet. Ask your Admin to add your account in Manage Users.');

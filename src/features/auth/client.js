@@ -5,15 +5,18 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
   setPersistence,
-  inMemoryPersistence,
+  browserSessionPersistence,
   signInWithEmailAndPassword,
-  signInWithPopup,
-  GoogleAuthProvider,
   signOut,
   sendPasswordResetEmail,
   EmailAuthProvider,
   linkWithCredential,
 } from 'firebase/auth';
+import {
+  startGoogleAuth,
+  readGoogleRedirectResult,
+  isMissingInitialStateError,
+} from './google-browser.js';
 let pending;
 export function clientAuth() {
   return (pending ||= (async () => {
@@ -25,7 +28,7 @@ export function clientAuth() {
       getApps().find((app) => app.name === 'codeemy-web') ||
       initializeApp(config.firebase, 'codeemy-web');
     const auth = getAuth(app);
-    await setPersistence(auth, inMemoryPersistence);
+    await setPersistence(auth, browserSessionPersistence);
     return auth;
   })().catch((error) => {
     pending = null;
@@ -50,14 +53,10 @@ export async function login(email, password, google = false) {
     await signOut(auth);
   }
 }
-export async function googleAccess() {
-  const auth = await clientAuth();
+async function finishGoogleCredential(auth, user) {
   let completingRegistration = false;
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    const credential = await signInWithPopup(auth, provider);
-    const data = await createServerSession(credential.user);
+    const data = await createServerSession(user);
     if (data.needsRegistration === true) {
       completingRegistration = true;
       return { needsRegistration: true, profile: data.profile };
@@ -68,8 +67,20 @@ export async function googleAccess() {
       throw new Error('Account role is invalid.');
     return '/' + data.role.toLowerCase() + '/dashboard';
   } finally {
-    if (!completingRegistration) await signOut(auth);
+    if (!completingRegistration) await signOut(auth).catch(() => {});
   }
+}
+export async function googleAccess() {
+  const auth = await clientAuth();
+  const credential = await startGoogleAuth(auth);
+  if (!credential) return { redirecting: true };
+  return finishGoogleCredential(auth, credential.user);
+}
+export async function completeGoogleRedirect() {
+  const auth = await clientAuth();
+  const credential = await readGoogleRedirectResult(auth);
+  if (!credential) return null;
+  return finishGoogleCredential(auth, credential.user);
 }
 
 async function createServerSession(user) {
@@ -102,6 +113,9 @@ export async function resetPassword(email) {
   await sendPasswordResetEmail(await clientAuth(), email);
 }
 export function authMessage(error) {
+  if (isMissingInitialStateError(error)) {
+    return 'Browser storage was blocked during Google sign-in. Allow cookies/site storage or exit Private Browsing, then try again.';
+  }
   const messages = {
     'auth/weak-password': 'Use a stronger password with at least 12 characters.',
     'auth/invalid-credential': 'Email or password is incorrect.',
@@ -124,11 +138,10 @@ export async function registerAccount(details, google = false) {
   try {
     let credential;
     if (google) {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
       credential = auth.currentUser?.providerData.some((p) => p.providerId === 'google.com')
         ? { user: auth.currentUser }
-        : await signInWithPopup(auth, provider);
+        : await startGoogleAuth(auth);
+      if (!credential) return { redirecting: true };
       const user = credential.user;
       if (!user.email || user.email.toLowerCase() !== details.email?.trim().toLowerCase())
         throw new Error(

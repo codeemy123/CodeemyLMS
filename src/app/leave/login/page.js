@@ -3,13 +3,16 @@ import { useState, useEffect } from 'react';
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
-  signInWithPopup,
-  GoogleAuthProvider,
   signOut,
   setPersistence,
-  inMemoryPersistence,
+  browserSessionPersistence,
 } from 'firebase/auth';
 import { getLeaveRoleDashboard } from '@/lib/leave-roles';
+import {
+  startGoogleAuth,
+  readGoogleRedirectResult,
+  isMissingInitialStateError,
+} from '@/features/auth/google-browser';
 
 let pending;
 function leaveClientAuth() {
@@ -21,7 +24,7 @@ function leaveClientAuth() {
       getApps().find(a => a.name === 'leave-web') ||
       initializeApp(config.firebase, 'leave-web');
     const auth = getAuth(app);
-    await setPersistence(auth, inMemoryPersistence);
+    await setPersistence(auth, browserSessionPersistence);
     return auth;
   })().catch(e => {
     pending = null;
@@ -30,9 +33,14 @@ function leaveClientAuth() {
 }
 
 function friendlyAuthError(err) {
+  if (isMissingInitialStateError(err)) {
+    return 'Browser storage was blocked during Google sign-in. Allow cookies/site storage or exit Private Browsing, then try again.';
+  }
   switch (err?.code) {
     case 'auth/popup-closed-by-user':
       return 'Google sign-in was cancelled. Please try again.';
+    case 'auth/popup-blocked':
+      return 'Allow popups for this site, then try again.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a moment and try again.';
     case 'auth/user-disabled':
@@ -46,17 +54,36 @@ export default function LeaveLoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // If already authenticated with an active session, automatically redirect to dashboard
+  // Complete existing session or returning Google redirect sign-in
   useEffect(() => {
     let active = true;
-    fetch('/api/leave/session', { cache: 'no-store' })
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
+    (async () => {
+      try {
+        const res = await fetch('/api/leave/session', { cache: 'no-store' });
+        const data = res.ok ? await res.json() : null;
         if (active && data?.authenticated && data?.dashboard) {
           window.location.replace(data.dashboard);
+          return;
         }
-      })
-      .catch(() => {});
+      } catch {}
+
+      let auth;
+      try {
+        auth = await leaveClientAuth();
+        const cred = await readGoogleRedirectResult(auth);
+        if (!active || !cred?.user) return;
+        setBusy(true);
+        const idToken = await cred.user.getIdToken(true);
+        await exchangeToken(idToken);
+      } catch (err) {
+        if (active) {
+          setError(friendlyAuthError(err));
+          setBusy(false);
+        }
+      } finally {
+        if (auth) await signOut(auth).catch(() => {});
+      }
+    })();
     return () => { active = false; };
   }, []);
 
@@ -64,18 +91,21 @@ export default function LeaveLoginPage() {
     setBusy(true);
     setError('');
     let auth;
+    let redirecting = false;
     try {
       auth = await leaveClientAuth();
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      const cred = await signInWithPopup(auth, provider);
+      const cred = await startGoogleAuth(auth);
+      if (!cred) {
+        redirecting = true;
+        return;
+      }
       const idToken = await cred.user.getIdToken(true);
       await exchangeToken(idToken);
     } catch (err) {
       setError(friendlyAuthError(err));
       setBusy(false);
     } finally {
-      if (auth) await signOut(auth).catch(() => {});
+      if (auth && !redirecting) await signOut(auth).catch(() => {});
     }
   }
 

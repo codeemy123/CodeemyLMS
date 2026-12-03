@@ -6,6 +6,7 @@ import {
   registerAccount,
   authMessage,
   googleAccess,
+  completeGoogleRedirect,
   cancelGoogleRegistration,
 } from '@/features/auth/client';
 export default function RegistrationScreen({ initialGoogleProfile = null, onCancel } = {}) {
@@ -20,11 +21,35 @@ export default function RegistrationScreen({ initialGoogleProfile = null, onCanc
       if (googleProfile) detailsForm.current?.querySelector('input')?.focus();
     }
   }, [choosingRole, googleProfile]);
+  useEffect(() => {
+    if (initialGoogleProfile) return;
+    let active = true;
+    completeGoogleRedirect()
+      .then((result) => {
+        if (!active || !result) return;
+        if (typeof result === 'string') window.location.assign(result);
+        else if (result.needsRegistration) {
+          setGoogleProfile(result.profile);
+          setChoosingRole(true);
+        }
+      })
+      .catch((error) => {
+        if (active) setMessage(authMessage(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialGoogleProfile]);
   async function chooseGoogle() {
     setBusy(true);
     setMessage('');
+    let redirecting = false;
     try {
       const result = await googleAccess();
+      if (result?.redirecting) {
+        redirecting = true;
+        return;
+      }
       if (typeof result === 'string') window.location.assign(result);
       else {
         setGoogleProfile(result.profile);
@@ -33,7 +58,7 @@ export default function RegistrationScreen({ initialGoogleProfile = null, onCanc
     } catch (error) {
       setMessage(authMessage(error));
     } finally {
-      setBusy(false);
+      if (!redirecting) setBusy(false);
     }
   }
   async function changeMethod() {
