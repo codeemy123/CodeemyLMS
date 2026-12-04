@@ -1,7 +1,6 @@
 'use client';
-import AdminRecordActions from '@/features/management/components/admin-record-editor';
 import { useEffect, useState } from 'react';
-import { Clock, ArrowUpRight, BookOpen, ImagePlus, X, Pencil } from 'lucide-react';
+import { Clock, ArrowUpRight, BookOpen, ImagePlus, X, Pencil, Trash2 } from 'lucide-react';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { api } from './api';
 import { uploadFile } from '@/lib/uploads';
@@ -55,6 +54,21 @@ export default function DatabaseCourses() {
     setEditing(null);
     setThumbnailUrl('');
     setThumbnailPreview('');
+  }
+
+  async function removeCourse(course) {
+    if (typeof window !== 'undefined' && !window.confirm(`Remove course "${course.title}"?`)) {
+      return;
+    }
+    setMessage('');
+    try {
+      await api('/api/admin/records/courses/' + course.id, { method: 'DELETE' });
+      if (editing?.id === course.id) cancelEdit();
+      await refresh();
+      setMessage('Course removed.');
+    } catch (e) {
+      setMessage(e.message);
+    }
   }
 
   async function handleThumbnailPick(e) {
@@ -289,23 +303,6 @@ export default function DatabaseCourses() {
                     <span style={{ fontSize: 13, fontWeight: 700 }}>{course.category || 'Course'}</span>
                   </div>
                 )}
-
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: 10,
-                    right: 10,
-                    background: course.status === 'PUBLISHED' ? '#dc2626' : '#475569',
-                    color: '#fff',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    padding: '4px 10px',
-                    borderRadius: 6,
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-                  }}
-                >
-                  {course.status === 'PUBLISHED' ? 'Live & Recorded' : course.status}
-                </span>
               </div>
 
               {/* Card Body */}
@@ -369,7 +366,25 @@ export default function DatabaseCourses() {
                       >
                         <Pencil size={12} /> Edit
                       </button>
-                      <AdminRecordActions entity="courses" record={course} onSaved={refresh} />
+                      <button
+                        type="button"
+                        onClick={() => removeCourse(course)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '6px 10px',
+                          borderRadius: 8,
+                          border: '1px solid #fecaca',
+                          background: '#fff1f2',
+                          color: '#be123c',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Trash2 size={12} /> Remove
+                      </button>
                     </div>
                   ) : (
                     <span style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
