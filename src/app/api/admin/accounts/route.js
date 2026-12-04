@@ -158,3 +158,39 @@ export const POST = authenticated(async (request, _context, actor, db) => {
   });
   return { user };
 });
+
+export const PATCH = authenticated(async (request, _context, actor, db) => {
+  roleAllowed(actor, ['ADMIN']);
+  const body = await jsonBody(request);
+  const userId = uuid(body.userId);
+  const nextStatus = choice(body.status, ['ACTIVE', 'INACTIVE']);
+
+  if (userId === actor.id) {
+    throw new ApiError(400, 'You cannot deactivate your own Admin account.');
+  }
+
+  const target = await db.users.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, firebase_uid: true },
+  });
+  if (!target) throw new ApiError(404, 'User not found.');
+  if (!['MENTOR', 'STUDENT'].includes(target.role)) {
+    throw new ApiError(403, 'Only Mentor and Student accounts can be toggled here.');
+  }
+
+  const updated = await db.users.update({
+    where: { id: userId },
+    data: { status: nextStatus, updated_at: new Date() },
+    select: { id: true, full_name: true, email: true, role: true, status: true },
+  });
+
+  if (target.firebase_uid && !target.firebase_uid.startsWith('pending:')) {
+    try {
+      await firebaseAuth().updateUser(target.firebase_uid, { disabled: nextStatus === 'INACTIVE' });
+    } catch {
+      // DB status already blocks login and API access; ignore Firebase sync failures for mock/unlinked accounts
+    }
+  }
+
+  return { user: updated };
+});

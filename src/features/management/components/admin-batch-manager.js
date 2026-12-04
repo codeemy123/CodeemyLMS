@@ -57,6 +57,11 @@ export default function AdminBatchManager() {
   const [courses, setCourses] = useState([]);
   const [mentors, setMentors] = useState([]);
   const [students, setStudents] = useState([]);
+  const [allMentors, setAllMentors] = useState([]);
+  const [allStudents, setAllStudents] = useState([]);
+  const [activeTab, setActiveTab] = useState('batches'); // 'batches' | 'mentors' | 'students'
+  const [peopleSearch, setPeopleSearch] = useState('');
+  const [togglingUserId, setTogglingUserId] = useState('');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
@@ -110,11 +115,15 @@ export default function AdminBatchManager() {
       const nextBatches = bData.batches || [];
       const nextCourses = cData.courses || [];
       const allUsers = pData.users || [];
-      const activeMentors = allUsers.filter((u) => u.role === 'MENTOR' && u.status === 'ACTIVE');
-      const activeStudents = allUsers.filter((u) => u.role === 'STUDENT' && u.status === 'ACTIVE');
+      const mentorsAll = allUsers.filter((u) => u.role === 'MENTOR');
+      const studentsAll = allUsers.filter((u) => u.role === 'STUDENT');
+      const activeMentors = mentorsAll.filter((u) => u.status === 'ACTIVE');
+      const activeStudents = studentsAll.filter((u) => u.status === 'ACTIVE');
 
       setBatches(nextBatches);
       setCourses(nextCourses);
+      setAllMentors(mentorsAll);
+      setAllStudents(studentsAll);
       setMentors(activeMentors);
       setStudents(activeStudents);
 
@@ -299,6 +308,29 @@ export default function AdminBatchManager() {
     }
   }
 
+  async function handleToggleUserStatus(user) {
+    const nextStatus = user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    setError('');
+    setTogglingUserId(user.id);
+    try {
+      const res = await fetch('/api/admin/accounts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: user.id, status: nextStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not update status.');
+      showToast(
+        `${user.full_name} is now ${nextStatus} (${nextStatus === 'ACTIVE' ? 'portal access enabled' : 'portal access blocked'}).`
+      );
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTogglingUserId('');
+    }
+  }
+
   const toggleId = (list, id) =>
     list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
@@ -394,7 +426,38 @@ export default function AdminBatchManager() {
         </div>
       )}
 
+      {/* Top Tabs */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {[
+          { key: 'batches', label: `Batches (${batches.length})` },
+          { key: 'mentors', label: `Mentors List (${allMentors.length})` },
+          { key: 'students', label: `Students List (${allStudents.length})` },
+        ].map((t) => {
+          const isActive = activeTab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => { setActiveTab(t.key); setPeopleSearch(''); }}
+              style={{
+                padding: '8px 16px',
+                borderRadius: 10,
+                fontSize: 13,
+                fontWeight: 700,
+                border: isActive ? '1px solid #4f46e5' : '1px solid #cbd5e1',
+                background: isActive ? '#4f46e5' : '#fff',
+                color: isActive ? '#fff' : '#334155',
+                cursor: 'pointer',
+              }}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Main Split View: Batches List (Left) + Side Manage Panel (Right) */}
+      {activeTab === 'batches' && (
       <div
         style={{
           display: 'grid',
@@ -571,6 +634,149 @@ export default function AdminBatchManager() {
           )}
         </div>
       </div>
+      )}
+
+      {/* Mentors List & Students List Tabs */}
+      {(activeTab === 'mentors' || activeTab === 'students') && (() => {
+        const isMentorTab = activeTab === 'mentors';
+        const sourceList = isMentorTab ? allMentors : allStudents;
+        const q = peopleSearch.trim().toLowerCase();
+        const filtered = sourceList.filter((u) => {
+          const domain = isMentorTab
+            ? u.mentor_profiles?.specialization || ''
+            : u.student_profiles?.college_name || '';
+          const haystack = `${u.full_name} ${u.email} ${domain}`.toLowerCase();
+          return !q || haystack.includes(q);
+        });
+
+        return (
+          <div className="card" style={{ padding: 20 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16 }}>
+                  {isMentorTab ? 'Mentors List' : 'Students List'} ({filtered.length})
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
+                  Toggle Active / Inactive to control portal login &amp; access. Inactive users cannot sign in.
+                </p>
+              </div>
+              <div style={{ position: 'relative', minWidth: 240 }}>
+                <Search size={14} color="#64748b" style={{ position: 'absolute', left: 10, top: 10 }} />
+                <input
+                  type="text"
+                  placeholder={isMentorTab ? 'Search mentor, email, domain…' : 'Search student, email, college…'}
+                  value={peopleSearch}
+                  onChange={(e) => setPeopleSearch(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px 7px 30px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+                />
+              </div>
+            </div>
+
+            {loading ? (
+              <p style={{ color: '#64748b', fontSize: 13 }}>Loading…</p>
+            ) : filtered.length === 0 ? (
+              <p style={{ color: '#64748b', fontSize: 13 }}>
+                No {isMentorTab ? 'mentors' : 'students'} found.
+              </p>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '2px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
+                      <th style={{ padding: '10px 12px' }}>Name</th>
+                      <th style={{ padding: '10px 12px' }}>Email</th>
+                      <th style={{ padding: '10px 12px' }}>{isMentorTab ? 'Domain / Expertise' : 'College / Domain'}</th>
+                      <th style={{ padding: '10px 12px' }}>Assigned Batches</th>
+                      <th style={{ padding: '10px 12px' }}>Access Status</th>
+                      <th style={{ padding: '10px 12px' }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((u) => {
+                      const domain = isMentorTab
+                        ? u.mentor_profiles?.specialization || '—'
+                        : u.student_profiles?.college_name || '—';
+                      const userBatches = isMentorTab
+                        ? batches.filter((b) => b.mentor_id === u.id)
+                        : batches.filter((b) => (b.batch_members || []).some((m) => m.student_id === u.id));
+                      const isActive = u.status === 'ACTIVE';
+
+                      return (
+                        <tr key={u.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>{u.full_name}</td>
+                          <td style={{ padding: '10px 12px', color: '#475569' }}>{u.email}</td>
+                          <td style={{ padding: '10px 12px', color: '#334155' }}>{domain}</td>
+                          <td style={{ padding: '10px 12px' }}>
+                            {userBatches.length > 0 ? (
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                {userBatches.map((b) => (
+                                  <span
+                                    key={b.id}
+                                    style={{
+                                      background: '#eef2ff',
+                                      color: '#4338ca',
+                                      padding: '2px 8px',
+                                      borderRadius: 12,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    {b.name}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span style={{ color: '#94a3b8' }}>Unassigned</span>
+                            )}
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <span
+                              style={{
+                                background: isActive ? '#d1fae5' : '#fee2e2',
+                                color: isActive ? '#065f46' : '#991b1b',
+                                padding: '3px 10px',
+                                borderRadius: 20,
+                                fontSize: 11,
+                                fontWeight: 700,
+                              }}
+                            >
+                              {isActive ? 'ACTIVE' : 'INACTIVE'}
+                            </span>
+                          </td>
+                          <td style={{ padding: '10px 12px' }}>
+                            <button
+                              type="button"
+                              disabled={togglingUserId === u.id}
+                              onClick={() => handleToggleUserStatus(u)}
+                              style={{
+                                padding: '5px 12px',
+                                borderRadius: 8,
+                                fontSize: 12,
+                                fontWeight: 600,
+                                border: '1px solid',
+                                borderColor: isActive ? '#fca5a5' : '#6ee7b7',
+                                background: isActive ? '#fef2f2' : '#ecfdf5',
+                                color: isActive ? '#b91c1c' : '#047857',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {togglingUserId === u.id
+                                ? 'Updating…'
+                                : isActive
+                                  ? 'Set Inactive'
+                                  : 'Set Active'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Modal 1: Create Batch */}
       {modal === 'create-batch' && (
