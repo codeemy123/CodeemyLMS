@@ -1,5 +1,6 @@
 'use client';
 import DatabaseAssignments from '@/features/database/assignments';
+import QuizBuilder from '@/features/database/quiz-builder';
 import DatabaseWorkflows from '@/features/database/workflows';
 import DatabaseAssessments from '@/features/database/assessments';
 import DatabaseLeaderboard from '@/features/database/leaderboard';
@@ -1000,7 +1001,7 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
           ) : page === 'Assignments' ? (
             <DatabaseAssignments />
           ) : page === 'Quiz' ? (
-            <DatabaseAssignments label="Quiz" />
+            <QuizBuilder />
           ) : page === 'Dashboard' ? (
             <DatabaseDashboard />
           ) : ['Students', 'Mentors'].includes(page) ? (

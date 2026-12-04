@@ -46,6 +46,30 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     !(await db.users.findFirst({ where: { id: mentorId, role: 'MENTOR', status: 'ACTIVE' } }))
   )
     throw new ApiError(400, 'Select an active mentor.');
+
+  const thumbnailRaw = typeof body.thumbnail === 'string' ? body.thumbnail.trim() : '';
+  let thumbnail = null;
+  if (thumbnailRaw) {
+    try {
+      const parsed = new URL(thumbnailRaw, request.url);
+      const isHttps = parsed.protocol === 'https:';
+      const isStorage =
+        parsed.pathname === '/api/storage/object' &&
+        parsed.searchParams.has('key') &&
+        parsed.searchParams.has('signature');
+      if (!isHttps && !isStorage) throw new Error();
+      thumbnail = thumbnailRaw;
+    } catch {
+      throw new ApiError(400, 'Use a valid course thumbnail image.');
+    }
+  }
+
+  const level = body.level ? text(body.level, 50, false) : null;
+  const durationHours =
+    body.durationHours !== undefined && body.durationHours !== ''
+      ? Math.max(0, Math.min(10000, Math.round(Number(body.durationHours) || 0)))
+      : 0;
+
   return {
     course: await db.courses.create({
       data: {
@@ -53,7 +77,10 @@ export const POST = authenticated(async (request, _context, actor, db) => {
         slug,
         description: body.description === undefined ? null : text(body.description, 20000, false),
         category: body.category === undefined ? null : text(body.category, 150, false),
-        status: choice(body.status || 'DRAFT', ['DRAFT', 'PUBLISHED', 'ARCHIVED']),
+        thumbnail,
+        level,
+        duration_hours: durationHours,
+        status: choice(body.status || 'PUBLISHED', ['DRAFT', 'PUBLISHED', 'ARCHIVED']),
         mentor_id: mentorId,
       },
     }),
