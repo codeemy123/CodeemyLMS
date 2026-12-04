@@ -81,7 +81,7 @@ export default function DatabaseCourses() {
       const localUrl = URL.createObjectURL(file);
       setThumbnailPreview(localUrl);
       const uploaded = await uploadFile(file);
-      const url = uploaded?.url || uploaded?.fileUrl || '';
+      const url = uploaded?.data || uploaded?.download || uploaded?.url || uploaded?.fileUrl || '';
       if (!url) throw new Error('Could not get uploaded thumbnail URL.');
       setThumbnailUrl(url);
     } catch (err) {
