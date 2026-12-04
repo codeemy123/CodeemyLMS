@@ -451,11 +451,11 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
       tone: 'green',
     },
     {
-      label: 'Offline Enrollment Requests',
-      value: data?.approvalCount,
-      detail: 'Awaiting organization review',
-      icon: Bell,
-      page: 'Account Approvals',
+      label: 'Active Batches',
+      value: data?.batches?.length ?? 0,
+      detail: 'Course & member groups',
+      icon: Layers,
+      page: 'Batches',
       tone: 'amber',
     },
   ];
@@ -548,7 +548,7 @@ function AdminCommandDashboard({ actor, data, error, retry, go, upcoming }) {
             <div className="admin-command-quick-actions">
               <button type="button" onClick={() => go('Courses')}><BookOpen size={19} /><span><b>Create or manage courses</b><small>Update the learning library</small></span><ChevronRight size={18} /></button>
               <button type="button" onClick={() => go('Live Classes')}><CalendarDays size={19} /><span><b>Schedule a live class</b><small>Create a Zoom session for a batch</small></span><ChevronRight size={18} /></button>
-              <button type="button" onClick={() => go('Account Approvals')}><Users size={19} /><span><b>Review access requests</b><small>Approve learners and mentors</small></span><ChevronRight size={18} /></button>
+              <button type="button" onClick={() => go('Batches')}><Users size={19} /><span><b>Manage batches &amp; members</b><small>Add mentors, students and courses</small></span><ChevronRight size={18} /></button>
             </div>
           </section>
         </div>

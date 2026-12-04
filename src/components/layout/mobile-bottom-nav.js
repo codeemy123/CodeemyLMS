@@ -19,7 +19,7 @@ const menus = {
   ],
   Admin: [
     ['Dashboard', 'Home', House],
-    ['Account Approvals', 'Approvals', ShieldCheck],
+    ['Batches', 'Batches', Users],
     ['Courses', 'Courses', BookOpen],
     ['Profile', 'Profile', UserRound],
   ],
