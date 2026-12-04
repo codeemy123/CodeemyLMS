@@ -12,8 +12,8 @@ export const PATCH = authenticated(async (request, context, actor, db) => {
   const body = await jsonBody(request),
     data = { updated_at: new Date() };
   if ('title' in body) data.title = text(body.title);
-  if ('description' in body) data.description = text(body.description, 20000, false);
-  if ('category' in body) data.category = text(body.category, 150, false);
+  if ('description' in body) data.description = body.description ? text(body.description, 20000, false) : null;
+  if ('category' in body) data.category = body.category ? text(body.category, 150, false) : null;
   if ('level' in body) data.level = body.level ? text(body.level, 50, false) : null;
   if ('durationHours' in body) {
     data.duration_hours =

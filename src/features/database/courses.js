@@ -68,6 +68,7 @@ export default function DatabaseCourses() {
       setMessage('Course removed.');
     } catch (e) {
       setMessage(e.message);
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }
 
