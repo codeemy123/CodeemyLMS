@@ -18,7 +18,9 @@ export function zoomChallenge(token, secret) {
 }
 export async function zoomToken() {
   if (cached && cached.until > Date.now()) return cached.value;
-  const { ZOOM_ACCOUNT_ID: account, ZOOM_CLIENT_ID: id, ZOOM_CLIENT_SECRET: secret } = process.env;
+  const account = process.env.ZOOM_ACCOUNT_ID?.trim();
+  const id = process.env.ZOOM_CLIENT_ID?.trim();
+  const secret = process.env.ZOOM_CLIENT_SECRET?.trim();
   if (!account || !id || !secret)
     throw new ApiError(503, 'Zoom account integration is not configured.');
   const response = await fetch('https://zoom.us/oauth/token', {
@@ -31,7 +33,11 @@ export async function zoomToken() {
     signal: AbortSignal.timeout(15000),
     redirect: 'error',
   });
-  if (!response.ok) throw new ApiError(502, 'Zoom authorization failed.');
+  if (!response.ok) {
+    const errBody = await response.json().catch(() => null);
+    const reason = errBody?.reason || errBody?.error || `HTTP ${response.status}`;
+    throw new ApiError(502, `Zoom authorization failed (${reason}). Check ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, and ZOOM_CLIENT_SECRET on the server.`);
+  }
   const data = await response.json();
   cached = {
     value: data.access_token,
