@@ -5,6 +5,7 @@ import { getPrisma } from '@/lib/prisma';
 import { assertOrigin, ApiError, jsonBody, errorResponse } from '@/lib/server/api';
 import { isConfiguredAdminEmail } from '@/lib/server/admin-identity';
 import { isVerifiedEmployeeToken, leaveSessionCookie, requireLeaveActor } from '@/lib/server/leave-auth';
+import { getLeaveRoleDashboard } from '@/lib/leave-roles';
 import { getLogoutReportType, getTodayISTDate } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
 

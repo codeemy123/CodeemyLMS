@@ -107,24 +107,6 @@ export default function LogoutReportModal({
     });
   }
 
-  // Auto total revenue calculation for Sales Emp
-  function handleSalesEmpRevenueChange(field, val) {
-    const next = { ...salesEmp, [field]: val };
-    const b = Number(field === 'bookedRevenue' ? val : next.bookedRevenue) || 0;
-    const c = Number(field === 'creditedRevenue' ? val : next.creditedRevenue) || 0;
-    next.totalRevenue = b + c;
-    setSalesEmp(next);
-  }
-
-  // Auto total revenue calculation for Sales TL
-  function handleSalesTLRevenueChange(field, val) {
-    const next = { ...salesTL, [field]: val };
-    const b = Number(field === 'totalBookedRevenue' ? val : next.totalBookedRevenue) || 0;
-    const c = Number(field === 'totalCreditedRevenue' ? val : next.totalCreditedRevenue) || 0;
-    next.totalRevenue = b + c;
-    setSalesTL(next);
-  }
-
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -138,7 +120,8 @@ export default function LogoutReportModal({
           salesEmp.bookedRevenue === '' ||
           salesEmp.creditedRevenue === '' ||
           salesEmp.pendingCount === '' ||
-          salesEmp.pendingRevenue === ''
+          salesEmp.pendingRevenue === '' ||
+          salesEmp.totalRevenue === ''
         ) {
           throw new Error('Please fill in all sales performance fields. (0 is allowed).');
         }
@@ -324,7 +307,7 @@ export default function LogoutReportModal({
                     placeholder="0"
                     disabled={isReadOnly}
                     value={salesEmp.bookedRevenue}
-                    onChange={(e) => handleSalesEmpRevenueChange('bookedRevenue', e.target.value)}
+                    onChange={(e) => setSalesEmp({ ...salesEmp, bookedRevenue: e.target.value })}
                     required
                   />
                 </label>
@@ -336,7 +319,7 @@ export default function LogoutReportModal({
                     placeholder="0"
                     disabled={isReadOnly}
                     value={salesEmp.creditedRevenue}
-                    onChange={(e) => handleSalesEmpRevenueChange('creditedRevenue', e.target.value)}
+                    onChange={(e) => setSalesEmp({ ...salesEmp, creditedRevenue: e.target.value })}
                     required
                   />
                 </label>
@@ -365,7 +348,6 @@ export default function LogoutReportModal({
                     value={salesEmp.totalRevenue}
                     onChange={(e) => setSalesEmp({ ...salesEmp, totalRevenue: e.target.value })}
                     required
-                    style={{ background: '#f8fafc', fontWeight: 700 }}
                   />
                 </label>
               </div>
@@ -480,7 +462,7 @@ export default function LogoutReportModal({
                     placeholder="0"
                     disabled={isReadOnly}
                     value={salesTL.totalBookedRevenue}
-                    onChange={(e) => handleSalesTLRevenueChange('totalBookedRevenue', e.target.value)}
+                    onChange={(e) => setSalesTL({ ...salesTL, totalBookedRevenue: e.target.value })}
                     required
                   />
                 </label>
@@ -492,7 +474,7 @@ export default function LogoutReportModal({
                     placeholder="0"
                     disabled={isReadOnly}
                     value={salesTL.totalCreditedRevenue}
-                    onChange={(e) => handleSalesTLRevenueChange('totalCreditedRevenue', e.target.value)}
+                    onChange={(e) => setSalesTL({ ...salesTL, totalCreditedRevenue: e.target.value })}
                     required
                   />
                 </label>
@@ -521,7 +503,6 @@ export default function LogoutReportModal({
                     value={salesTL.totalRevenue}
                     onChange={(e) => setSalesTL({ ...salesTL, totalRevenue: e.target.value })}
                     required
-                    style={{ background: '#f8fafc', fontWeight: 700 }}
                   />
                 </label>
               </div>
