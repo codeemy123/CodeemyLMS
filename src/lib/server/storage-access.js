@@ -2,7 +2,7 @@ import { objectUrl } from './r2.js';
 import { requireActor } from './auth.js';
 import { assertOrigin, ApiError, uuid } from './api.js';
 import { getPrisma } from '@/lib/prisma';
-import { requireCourse, requireSession } from './data-access.js';
+import { courseScope, requireCourse, requireSession } from './data-access.js';
 import { announcementScope } from './announcement-access.js';
 import { announcementContent } from '../announcement-content.js';
 export async function uploadActor(request) {
@@ -26,6 +26,13 @@ export async function authorizeObject(request, key, write = false) {
   });
   if (!record) throw new ApiError(404, 'File is not registered.');
   if (actor.id === record.user_id || actor.role === 'ADMIN') return actor;
+  if (!write) {
+    const courseThumb = await db.courses.findFirst({
+      where: { ...courseScope(actor), thumbnail: objectUrl(key) },
+      select: { id: true },
+    });
+    if (courseThumb) return actor;
+  }
   if (!write) {
     const announcements = await db.announcements.findMany({
       where: {

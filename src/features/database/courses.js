@@ -275,7 +275,9 @@ export default function DatabaseCourses() {
                   position: 'relative',
                   width: '100%',
                   aspectRatio: '16 / 9',
-                  background: 'linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%)',
+                  background: course.thumbnail
+                    ? '#f1f5f9'
+                    : 'linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%)',
                   overflow: 'hidden',
                 }}
               >
