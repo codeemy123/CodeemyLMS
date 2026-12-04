@@ -39,16 +39,25 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     })) !== studentIds.length
   )
     throw new ApiError(400, 'Select active students.');
-  return {
-    batch: await db.batches.create({
+  const batch = await db.$transaction(async (tx) => {
+    const created = await tx.batches.create({
       data: {
         name: text(body.name, 150),
         course_id: courseId,
         mentor_id: mentorId,
         batch_members: { create: studentIds.map((student_id) => ({ student_id })) },
       },
-    }),
-  };
+    });
+    for (const studentId of studentIds) {
+      await tx.enrollments.upsert({
+        where: { student_id_course_id: { student_id: studentId, course_id: courseId } },
+        create: { student_id: studentId, course_id: courseId, status: 'ACTIVE' },
+        update: { status: 'ACTIVE' },
+      });
+    }
+    return created;
+  });
+  return { batch };
 });
 
 export const PATCH = authenticated(async (request, _context, actor, db) => {
@@ -57,6 +66,89 @@ export const PATCH = authenticated(async (request, _context, actor, db) => {
   const batchId = uuid(body.batchId);
   const batch = await db.batches.findUnique({ where: { id: batchId } });
   if (!batch) throw new ApiError(404, 'Batch not found.');
+
+  // Full batch update (name / courseId / mentorId / studentIds)
+  if (body.name !== undefined || body.courseId !== undefined || Array.isArray(body.studentIds)) {
+    const nextName = body.name !== undefined ? text(body.name, 150) : batch.name;
+    const nextCourseId = body.courseId !== undefined ? uuid(body.courseId) : batch.course_id;
+    const nextMentorId = body.mentorId !== undefined ? uuid(body.mentorId) : batch.mentor_id;
+
+    if (nextCourseId && !(await db.courses.findUnique({ where: { id: nextCourseId } }))) {
+      throw new ApiError(400, 'Select a valid course.');
+    }
+    if (
+      nextMentorId &&
+      !(await db.users.findFirst({ where: { id: nextMentorId, role: 'MENTOR', status: 'ACTIVE' } }))
+    ) {
+      throw new ApiError(400, 'Select an active mentor.');
+    }
+
+    let nextStudentIds = null;
+    if (Array.isArray(body.studentIds)) {
+      if (body.studentIds.length > 2000) throw new ApiError(400, 'Too many students selected.');
+      nextStudentIds = [...new Set(body.studentIds.map(uuid))];
+      if (
+        nextStudentIds.length > 0 &&
+        (await db.users.count({
+          where: { id: { in: nextStudentIds }, role: 'STUDENT', status: 'ACTIVE' },
+        })) !== nextStudentIds.length
+      ) {
+        throw new ApiError(400, 'Select active students only.');
+      }
+    }
+
+    const updated = await db.$transaction(async (tx) => {
+      const u = await tx.batches.update({
+        where: { id: batchId },
+        data: {
+          name: nextName,
+          course_id: nextCourseId,
+          mentor_id: nextMentorId,
+          updated_at: new Date(),
+        },
+        select: { id: true, name: true, course_id: true, mentor_id: true },
+      });
+
+      if (nextStudentIds !== null) {
+        await tx.batch_members.deleteMany({
+          where: {
+            batch_id: batchId,
+            ...(nextStudentIds.length > 0 ? { student_id: { notIn: nextStudentIds } } : {}),
+          },
+        });
+        for (const studentId of nextStudentIds) {
+          await tx.batch_members.upsert({
+            where: { batch_id_student_id: { batch_id: batchId, student_id: studentId } },
+            create: { batch_id: batchId, student_id: studentId },
+            update: {},
+          });
+          if (nextCourseId) {
+            await tx.enrollments.upsert({
+              where: { student_id_course_id: { student_id: studentId, course_id: nextCourseId } },
+              create: { student_id: studentId, course_id: nextCourseId, status: 'ACTIVE' },
+              update: { status: 'ACTIVE' },
+            });
+          }
+        }
+      } else if (nextCourseId && nextCourseId !== batch.course_id) {
+        const members = await tx.batch_members.findMany({
+          where: { batch_id: batchId },
+          select: { student_id: true },
+        });
+        for (const m of members) {
+          await tx.enrollments.upsert({
+            where: { student_id_course_id: { student_id: m.student_id, course_id: nextCourseId } },
+            create: { student_id: m.student_id, course_id: nextCourseId, status: 'ACTIVE' },
+            update: { status: 'ACTIVE' },
+          });
+        }
+      }
+
+      return u;
+    });
+
+    return { mapped: true, batch: updated };
+  }
 
   if (body.mentorId) {
     const mentorId = uuid(body.mentorId);

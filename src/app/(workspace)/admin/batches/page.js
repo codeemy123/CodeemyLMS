@@ -1,5 +1,5 @@
-import RecordList from '@/features/management/components/record-list';
+import AdminBatchManager from '@/features/management/components/admin-batch-manager';
 
 export default function AdminBatchesPage() {
-  return <RecordList />;
+  return <AdminBatchManager />;
 }
