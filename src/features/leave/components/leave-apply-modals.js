@@ -354,11 +354,10 @@ export function ApplyAttendanceForm({ onClose, onSuccess }) {
     att_date: getTodayIST(),
     week_off: false,
     shift: 'GENERAL',
-    shift_in: getNowIST(),
-    shift_out: '',
     att_status: 'PRESENT',
     reason: 'Office Check-In',
   });
+  const [checkInPreview] = useState(() => getNowIST());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -440,24 +439,16 @@ export function ApplyAttendanceForm({ onClose, onSuccess }) {
               </select>
             </label>
           </div>
-          <div className="ess-form-row two-col">
-            <label className="ess-field">
-              <span>Shift In Time</span>
-              <input
-                type="time"
-                value={form.shift_in}
-                onChange={(e) => setForm((f) => ({ ...f, shift_in: e.target.value }))}
-              />
-            </label>
-            <label className="ess-field">
-              <span>Shift Out Time <small style={{ fontWeight: 400, color: '#64748b' }}>(leave blank if checking in now)</small></span>
-              <input
-                type="time"
-                value={form.shift_out}
-                onChange={(e) => setForm((f) => ({ ...f, shift_out: e.target.value }))}
-              />
-            </label>
-          </div>
+          <label className="ess-field">
+            <span>Check-In Time <small style={{ fontWeight: 400, color: '#64748b' }}>(auto-recorded on submit)</small></span>
+            <input
+              type="time"
+              value={checkInPreview}
+              readOnly
+              disabled
+              style={{ background: '#f8fafc', color: '#475569', cursor: 'not-allowed' }}
+            />
+          </label>
           <label className="ess-field">
             <span>Reason / Work Location</span>
             <textarea

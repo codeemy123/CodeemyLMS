@@ -48,7 +48,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   });
 
   const currentISTTime = formatCurrentISTTime();
-  const shift_out = body.shift_out || currentISTTime;
+  const shift_out = currentISTTime;
 
   let record;
   if (!existing) {
@@ -58,7 +58,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
         employee_id: actor.id,
         att_date: todayDate,
         shift: 'GENERAL',
-        shift_in: body.shift_in || currentISTTime,
+        shift_in: currentISTTime,
         shift_out: shift_out,
         att_status: 'PRESENT',
         reason: 'Office Attendance',
