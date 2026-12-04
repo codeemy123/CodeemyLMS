@@ -7,6 +7,7 @@ import DatabaseOutcomes from '@/features/database/outcomes';
 import DatabaseDashboard from '@/features/database/dashboard';
 import DatabasePeople from '@/features/database/people';
 import DatabaseBatches from '@/features/database/batches';
+import AdminBatchManager from '@/features/management/components/admin-batch-manager';
 import DatabaseCourses from '@/features/database/courses';
 import DatabaseAttendance from '@/features/database/attendance';
 import DatabaseClasses from '@/features/database/classes';
@@ -1004,6 +1005,8 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
             <DatabaseDashboard />
           ) : ['Students', 'Mentors'].includes(page) ? (
             <DatabasePeople />
+          ) : page === 'Batches' && role === 'Admin' ? (
+            <AdminBatchManager />
           ) : page === 'Batches' ? (
             <DatabaseBatches />
           ) : ['My Courses', 'Courses'].includes(page) ? (
