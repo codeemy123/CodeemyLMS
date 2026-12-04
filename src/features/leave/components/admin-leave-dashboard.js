@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, LogOut } from 'lucide-react';
 import EmployeesManager from './employees-manager';
 import { AdminLogoutReportsView } from './logout-reports-view';
+import AdminAttendanceOverview from './admin-attendance-overview';
 import ProfileMenu from './profile-menu';
 import { LeaveDocumentBadge, LeaveDocumentPreview } from './leave-document-preview';
 
@@ -85,68 +86,30 @@ function ActionModal({ title, details, documentUrl, apiUrl, onClose, onDone }) {
   );
 }
 
-/* ─── Pie Chart ─── */
-function AllPieChart({ records }) {
-  const total = records.length;
-  const counts = {
-    Present: records.filter(r => r.att_status === 'PRESENT').length,
-    'Half Day': records.filter(r => r.att_status === 'HALF_DAY').length,
-    Absent: records.filter(r => r.att_status === 'ABSENT').length,
-    'Week Off': records.filter(r => r.att_status === 'WEEK_OFF' || r.week_off).length,
-  };
-  const colors = ['#10b981', '#f59e0b', '#ef4444', '#94a3b8'];
-  const data = Object.entries(counts).map(([label, value], i) => ({ label, value, color: colors[i] }));
-  if (total === 0) return <div className="ess-empty">No attendance data.</div>;
-  const r = 60, cx = 80, cy = 80, circ = 2 * Math.PI * r;
-  let offset = 0;
-  const slices = data.map(d => { const pct = d.value / total; const dash = pct * circ; const s = { ...d, dash, offset }; offset += dash; return s; });
-  return (
-    <div className="ess-pie-wrap">
-      <svg width={160} height={160} viewBox="0 0 160 160" style={{ transform: 'rotate(-90deg)' }}>
-        {slices.map((s, i) => (
-          <circle key={i} cx={cx} cy={cy} r={r} fill="none"
-            stroke={s.color} strokeWidth={28}
-            strokeDasharray={`${s.dash} ${circ - s.dash}`}
-            strokeDashoffset={-s.offset} />
-        ))}
-      </svg>
-      <div className="ess-pie-legend">
-        {data.map(d => <div key={d.label} className="ess-pie-legend-item"><span style={{ background: d.color }} />{d.label} ({d.value})</div>)}
-      </div>
-    </div>
-  );
-}
-
 export default function AdminLeaveDashboard({ actor, embedded = false }) {
   const [tab, setTab] = useState('pending');
   const [leaves, setLeaves] = useState([]);
   const [allLeaves, setAllLeaves] = useState([]);
   const [permRecords, setPermRecords] = useState([]);
   const [attRecords, setAttRecords] = useState([]);
-  const [musterRecords, setMusterRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(null);
-
-  const now = new Date();
-  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, aRes, prRes, arRes, mrRes] = await Promise.all([
+      const [pRes, aRes, prRes, arRes] = await Promise.all([
         fetch('/api/leave/pending/admin', { cache: 'no-store' }),
         fetch('/api/leave/all', { cache: 'no-store' }),
         fetch('/api/leave/permission/pending/admin', { cache: 'no-store' }),
         fetch('/api/leave/attendance/pending/admin', { cache: 'no-store' }),
-        fetch(`/api/leave/attendance/muster?month=${thisMonth}`, { cache: 'no-store' }),
       ]);
       if (pRes.ok) { const d = await pRes.json(); setLeaves(d.leaves || []); }
       if (aRes.ok) { const d = await aRes.json(); setAllLeaves(d.leaves || []); }
       if (prRes.ok) { const d = await prRes.json(); setPermRecords(d.records || []); }
       if (arRes.ok) { const d = await arRes.json(); setAttRecords(d.records || []); }
-      if (mrRes.ok) { const d = await mrRes.json(); setMusterRecords((d.muster || []).flatMap(m => m.days || [])); }
     } finally { setLoading(false); }
-  }, [thisMonth]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -341,16 +304,8 @@ export default function AdminLeaveDashboard({ actor, embedded = false }) {
             )
           )}
 
-          {/* Attendance Overview Pie */}
-          {tab === 'muster' && (
-            <div>
-              <h3 style={{ fontSize: 16, fontWeight: 600, color: '#1e293b', marginBottom: 16 }}>All Employees Attendance — {thisMonth}</h3>
-              <div className="ess-chart-card" style={{ maxWidth: 420 }}>
-                <div className="ess-chart-header"><span>Monthly Attendance Overview</span></div>
-                <AllPieChart records={musterRecords} />
-              </div>
-            </div>
-          )}
+          {/* Attendance Overview (Daily) */}
+          {tab === 'muster' && <AdminAttendanceOverview />}
 
           {/* Employees & Teams */}
           {tab === 'employees' && <EmployeesManager />}
