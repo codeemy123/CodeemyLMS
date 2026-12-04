@@ -62,6 +62,9 @@ export default function AdminBatchManager() {
   const [activeTab, setActiveTab] = useState('batches'); // 'batches' | 'mentors' | 'students'
   const [peopleSearch, setPeopleSearch] = useState('');
   const [togglingUserId, setTogglingUserId] = useState('');
+  const [deletingUserId, setDeletingUserId] = useState('');
+  const [editingUser, setEditingUser] = useState(null); // { id, role, fullName, email, domain, status }
+  const [savingUserEdit, setSavingUserEdit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
@@ -328,6 +331,76 @@ export default function AdminBatchManager() {
       setError(err.message);
     } finally {
       setTogglingUserId('');
+    }
+  }
+
+  function openEditUserModal(user, isMentorTab) {
+    setError('');
+    setEditingUser({
+      id: user.id,
+      role: user.role,
+      fullName: user.full_name || '',
+      email: user.email || '',
+      domain: isMentorTab
+        ? user.mentor_profiles?.specialization || ''
+        : user.student_profiles?.college_name || '',
+      status: user.status || 'ACTIVE',
+    });
+  }
+
+  async function handleSaveUserEdit(e) {
+    e.preventDefault();
+    if (!editingUser) return;
+    setError('');
+    setSavingUserEdit(true);
+    try {
+      const payload = {
+        userId: editingUser.id,
+        fullName: editingUser.fullName,
+        email: editingUser.email,
+        status: editingUser.status,
+        ...(editingUser.role === 'MENTOR'
+          ? { expertise: editingUser.domain }
+          : { college: editingUser.domain }),
+      };
+      const res = await fetch('/api/admin/accounts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not update user.');
+      setEditingUser(null);
+      showToast(`${data.user?.full_name || 'Account'} updated successfully.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingUserEdit(false);
+    }
+  }
+
+  async function handleDeleteUser(user) {
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm(`Delete ${user.full_name} (${user.email}) permanently?`)
+    ) {
+      return;
+    }
+    setError('');
+    setDeletingUserId(user.id);
+    try {
+      const res = await fetch(`/api/admin/accounts?userId=${encodeURIComponent(user.id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not delete user.');
+      showToast(`${user.full_name} deleted.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingUserId('');
     }
   }
 
@@ -744,28 +817,63 @@ export default function AdminBatchManager() {
                             </span>
                           </td>
                           <td style={{ padding: '10px 12px' }}>
-                            <button
-                              type="button"
-                              disabled={togglingUserId === u.id}
-                              onClick={() => handleToggleUserStatus(u)}
-                              style={{
-                                padding: '5px 12px',
-                                borderRadius: 8,
-                                fontSize: 12,
-                                fontWeight: 600,
-                                border: '1px solid',
-                                borderColor: isActive ? '#fca5a5' : '#6ee7b7',
-                                background: isActive ? '#fef2f2' : '#ecfdf5',
-                                color: isActive ? '#b91c1c' : '#047857',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              {togglingUserId === u.id
-                                ? 'Updating…'
-                                : isActive
-                                  ? 'Set Inactive'
-                                  : 'Set Active'}
-                            </button>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                              <button
+                                type="button"
+                                onClick={() => openEditUserModal(u, isMentorTab)}
+                                style={{
+                                  padding: '5px 10px',
+                                  borderRadius: 8,
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  border: '1px solid #cbd5e1',
+                                  background: '#fff',
+                                  color: '#334155',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={togglingUserId === u.id}
+                                onClick={() => handleToggleUserStatus(u)}
+                                style={{
+                                  padding: '5px 10px',
+                                  borderRadius: 8,
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  border: '1px solid',
+                                  borderColor: isActive ? '#fca5a5' : '#6ee7b7',
+                                  background: isActive ? '#fef2f2' : '#ecfdf5',
+                                  color: isActive ? '#b91c1c' : '#047857',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {togglingUserId === u.id
+                                  ? 'Updating…'
+                                  : isActive
+                                    ? 'Set Inactive'
+                                    : 'Set Active'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingUserId === u.id}
+                                onClick={() => handleDeleteUser(u)}
+                                style={{
+                                  padding: '5px 10px',
+                                  borderRadius: 8,
+                                  fontSize: 12,
+                                  fontWeight: 600,
+                                  border: '1px solid #fecaca',
+                                  background: '#fff1f2',
+                                  color: '#be123c',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {deletingUserId === u.id ? 'Deleting…' : 'Delete'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -777,6 +885,59 @@ export default function AdminBatchManager() {
           </div>
         );
       })()}
+
+      {/* Modal 4: Edit Mentor / Student */}
+      {editingUser && (
+        <Modal
+          title={editingUser.role === 'MENTOR' ? 'Edit Mentor' : 'Edit Student'}
+          onClose={() => setEditingUser(null)}
+        >
+          <form onSubmit={handleSaveUserEdit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <label className="field">
+              Full Name
+              <input
+                type="text"
+                value={editingUser.fullName}
+                onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
+                required
+              />
+            </label>
+            <label className="field">
+              Email
+              <input
+                type="email"
+                value={editingUser.email}
+                onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                required
+              />
+            </label>
+            <label className="field">
+              {editingUser.role === 'MENTOR' ? 'Domain / Expertise' : 'College / Domain'}
+              <input
+                type="text"
+                value={editingUser.domain}
+                onChange={(e) => setEditingUser({ ...editingUser, domain: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              Access Status
+              <select
+                value={editingUser.status}
+                onChange={(e) => setEditingUser({ ...editingUser, status: e.target.value })}
+              >
+                <option value="ACTIVE">ACTIVE (Can Sign In)</option>
+                <option value="INACTIVE">INACTIVE (Blocked)</option>
+              </select>
+            </label>
+            <div className="form-actions" style={{ marginTop: 8 }}>
+              <button type="button" className="button secondary" onClick={() => setEditingUser(null)}>Cancel</button>
+              <button type="submit" className="button primary" disabled={savingUserEdit}>
+                {savingUserEdit ? 'Updating…' : 'Update'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {/* Modal 1: Create Batch */}
       {modal === 'create-batch' && (

@@ -163,34 +163,123 @@ export const PATCH = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN']);
   const body = await jsonBody(request);
   const userId = uuid(body.userId);
-  const nextStatus = choice(body.status, ['ACTIVE', 'INACTIVE']);
 
-  if (userId === actor.id) {
+  if (userId === actor.id && body.status === 'INACTIVE') {
     throw new ApiError(400, 'You cannot deactivate your own Admin account.');
   }
 
   const target = await db.users.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, firebase_uid: true },
+    select: { id: true, role: true, email: true, full_name: true, status: true, firebase_uid: true },
   });
   if (!target) throw new ApiError(404, 'User not found.');
   if (!['MENTOR', 'STUDENT'].includes(target.role)) {
-    throw new ApiError(403, 'Only Mentor and Student accounts can be toggled here.');
+    throw new ApiError(403, 'Only Mentor and Student accounts can be updated here.');
   }
 
-  const updated = await db.users.update({
-    where: { id: userId },
-    data: { status: nextStatus, updated_at: new Date() },
-    select: { id: true, full_name: true, email: true, role: true, status: true },
+  const data = { updated_at: new Date() };
+  if (body.status !== undefined) {
+    data.status = choice(body.status, ['ACTIVE', 'INACTIVE']);
+  }
+  if (body.fullName !== undefined) {
+    data.full_name = text(body.fullName, 150);
+  }
+  if (body.email !== undefined) {
+    const nextEmail = text(body.email, 255).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+      throw new ApiError(400, 'Enter a valid email address.');
+    }
+    if (nextEmail !== target.email.toLowerCase()) {
+      const dup = await db.users.findFirst({
+        where: { email: { equals: nextEmail, mode: 'insensitive' }, id: { not: userId } },
+        select: { id: true },
+      });
+      if (dup) throw new ApiError(409, 'Another account already uses this email.');
+      data.email = nextEmail;
+    }
+  }
+
+  const updated = await db.$transaction(async (tx) => {
+    const u = await tx.users.update({
+      where: { id: userId },
+      data,
+      select: { id: true, full_name: true, email: true, role: true, status: true },
+    });
+    if (target.role === 'MENTOR' && body.expertise !== undefined) {
+      const spec = text(body.expertise, 200, false) || '';
+      await tx.mentor_profiles.upsert({
+        where: { user_id: userId },
+        create: { user_id: userId, specialization: spec },
+        update: { specialization: spec },
+      });
+    }
+    if (target.role === 'STUDENT' && body.college !== undefined) {
+      const col = text(body.college, 200, false) || '';
+      await tx.student_profiles.upsert({
+        where: { user_id: userId },
+        create: { user_id: userId, college_name: col },
+        update: { college_name: col },
+      });
+    }
+    return u;
   });
 
   if (target.firebase_uid && !target.firebase_uid.startsWith('pending:')) {
     try {
-      await firebaseAuth().updateUser(target.firebase_uid, { disabled: nextStatus === 'INACTIVE' });
+      const fbUpdate = {};
+      if (data.status !== undefined) fbUpdate.disabled = data.status === 'INACTIVE';
+      if (data.full_name !== undefined) fbUpdate.displayName = data.full_name;
+      if (data.email !== undefined) fbUpdate.email = data.email;
+      if (Object.keys(fbUpdate).length > 0) {
+        await firebaseAuth().updateUser(target.firebase_uid, fbUpdate);
+      }
     } catch {
-      // DB status already blocks login and API access; ignore Firebase sync failures for mock/unlinked accounts
+      // DB update succeeded; ignore Firebase sync failures for unlinked/mock accounts
     }
   }
 
   return { user: updated };
+});
+
+export const DELETE = authenticated(async (request, _context, actor, db) => {
+  roleAllowed(actor, ['ADMIN']);
+  const url = new URL(request.url);
+  const userId = uuid(url.searchParams.get('userId'));
+
+  if (userId === actor.id) {
+    throw new ApiError(400, 'You cannot delete your own Admin account.');
+  }
+
+  const target = await db.users.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, full_name: true, firebase_uid: true },
+  });
+  if (!target) throw new ApiError(404, 'User not found.');
+  if (!['MENTOR', 'STUDENT'].includes(target.role)) {
+    throw new ApiError(403, 'Only Mentor and Student accounts can be deleted here.');
+  }
+
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.batch_members.deleteMany({ where: { student_id: userId } });
+      await tx.enrollments.deleteMany({ where: { student_id: userId } });
+      await tx.mentor_profiles.deleteMany({ where: { user_id: userId } });
+      await tx.student_profiles.deleteMany({ where: { user_id: userId } });
+      await tx.users.delete({ where: { id: userId } });
+    });
+  } catch (err) {
+    if (err?.code === 'P2003') {
+      throw new ApiError(
+        409,
+        `${target.full_name} has existing batch/class/submission records and cannot be permanently deleted. Set them to Inactive instead.`
+      );
+    }
+    throw err;
+  }
+
+  if (target.firebase_uid && !target.firebase_uid.startsWith('pending:')) {
+    await firebaseAuth().deleteUser(target.firebase_uid).catch(() => {});
+  }
+
+  return { deleted: true, userId };
 });
