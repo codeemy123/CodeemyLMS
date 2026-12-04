@@ -50,7 +50,7 @@ export default function LogoutReportModal({
   const [mktEmp, setMktEmp] = useState({
     employeeId: initialMetrics.employeeId ?? (actor?.id ? String(actor.id).slice(0, 8).toUpperCase() : ''),
     todayTarget: initialMetrics.todayTarget ?? '',
-    totalCollegeCount: initialMetrics.totalCollegeCount ?? (initialMetrics.collegeVisits?.length || ''),
+    totalCollegeCount: initialMetrics.totalCollegeCount ?? (initialMetrics.collegeVisits?.length ? String(initialMetrics.collegeVisits.length) : '0'),
     collegeNames: initialMetrics.collegeNames ?? '',
     whatsappEmail: initialMetrics.whatsappEmail ?? '',
     totalLeadCount: initialMetrics.totalLeadCount ?? '',
@@ -155,10 +155,10 @@ export default function LogoutReportModal({
         if (mktEmp.totalLeadCount === '') {
           throw new Error('Total Lead Count is required (0 is allowed).');
         }
-        const collegeCount = Number(mktEmp.totalCollegeCount) || 0;
         const validVisits = mktEmp.collegeVisits.filter((c) => c.collegeName.trim() !== '');
-        if (collegeCount > 0 && validVisits.length === 0) {
-          throw new Error('Please enter at least one College Name in the College Visit table.');
+        const collegeCount = mktEmp.totalCollegeCount === '' ? validVisits.length : (Number(mktEmp.totalCollegeCount) || 0);
+        if (collegeCount > 0 && validVisits.length === 0 && !mktEmp.collegeNames.trim()) {
+          throw new Error('Please enter at least one College Name or add a row in the College Visit table.');
         }
       } else if (reportType === 'MKT_TL') {
         if (!mktTL.roleDesignation.trim()) {

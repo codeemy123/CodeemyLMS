@@ -151,11 +151,6 @@ export function validateReportPayload(reportType, body) {
     const whatsappEmail = parseRequiredString(metrics.whatsappEmail, 'WhatsApp / Email Leads');
     const todayLag = parseRequiredString(metrics.todayLag, "Today's Lag / Shortfall");
 
-    const totalCollegeCount = parseRequiredNumber(
-      metrics.totalCollegeCount ?? (Array.isArray(metrics.collegeVisits) ? metrics.collegeVisits.length : 0),
-      'Total College Count'
-    );
-
     const collegeVisits = Array.isArray(metrics.collegeVisits)
       ? metrics.collegeVisits
           .map((cv, idx) => ({
@@ -166,8 +161,15 @@ export function validateReportPayload(reportType, body) {
           .filter((cv) => cv.collegeName !== '')
       : [];
 
-    if (totalCollegeCount > 0 && collegeVisits.length === 0) {
-      throw new ApiError(400, 'Please enter at least one college name in the College Visit details table.');
+    const rawCollegeCount =
+      metrics.totalCollegeCount === '' || metrics.totalCollegeCount === undefined || metrics.totalCollegeCount === null
+        ? collegeVisits.length
+        : metrics.totalCollegeCount;
+    const totalCollegeCount = parseRequiredNumber(rawCollegeCount, 'Total College Count');
+    const collegeNamesText = String(metrics.collegeNames || '').trim();
+
+    if (totalCollegeCount > 0 && collegeVisits.length === 0 && !collegeNamesText) {
+      throw new ApiError(400, 'Please enter at least one college name in College Names or the College Visit details table.');
     }
 
     const employeeSignature = parseRequiredString(metrics.employeeSignature, 'Employee Signature / Confirmation');
@@ -176,7 +178,7 @@ export function validateReportPayload(reportType, body) {
       employeeId,
       todayTarget,
       totalCollegeCount,
-      collegeNames: String(metrics.collegeNames || '').trim() || collegeVisits.map((c) => c.collegeName).join(', '),
+      collegeNames: collegeNamesText || collegeVisits.map((c) => c.collegeName).join(', '),
       whatsappEmail,
       totalLeadCount,
       todayLag,

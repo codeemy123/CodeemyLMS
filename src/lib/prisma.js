@@ -8,7 +8,8 @@ export function getPrisma() {
   if (!globalForPrisma.prisma) {
     const adapter = new PrismaPg({
       connectionString: process.env.DATABASE_URL,
-      max: 5,
+      max: 25,
+      idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,
     });
     globalForPrisma.prisma = new PrismaClient({ adapter });

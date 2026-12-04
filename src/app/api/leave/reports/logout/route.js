@@ -37,42 +37,68 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   });
 
   let reportResult;
-  if (existing) {
-    if (!isWithin24Hours(existing.created_at)) {
-      throw new ApiError(403, 'Your 24-hour edit window for today’s logout report has expired.');
+  try {
+    if (existing) {
+      if (!isWithin24Hours(existing.created_at)) {
+        throw new ApiError(403, 'Your 24-hour edit window for today’s logout report has expired.');
+      }
+
+      const updated = await db.daily_logout_reports.update({
+        where: { id: existing.id },
+        data: {
+          report_type: reportType,
+          metrics,
+          confirmation: true,
+          updated_at: new Date(),
+        },
+      });
+
+      reportResult = {
+        success: true,
+        message: 'Daily logout report updated successfully.',
+        report: { ...updated, canEdit: true },
+      };
+    } else {
+      const created = await db.daily_logout_reports.create({
+        data: {
+          employee_id: actor.id,
+          report_type: reportType,
+          report_date: todayDate,
+          metrics,
+          confirmation: true,
+        },
+      });
+
+      reportResult = {
+        success: true,
+        message: 'Daily logout report submitted successfully.',
+        report: { ...created, canEdit: true },
+      };
     }
-
-    const updated = await db.daily_logout_reports.update({
-      where: { id: existing.id },
-      data: {
-        report_type: reportType,
-        metrics,
-        confirmation: true,
-        updated_at: new Date(),
-      },
-    });
-
-    reportResult = {
-      success: true,
-      message: 'Daily logout report updated successfully.',
-      report: { ...updated, canEdit: true },
-    };
-  } else {
-    const created = await db.daily_logout_reports.create({
-      data: {
-        employee_id: actor.id,
-        report_type: reportType,
-        report_date: todayDate,
-        metrics,
-        confirmation: true,
-      },
-    });
-
-    reportResult = {
-      success: true,
-      message: 'Daily logout report submitted successfully.',
-      report: { ...created, canEdit: true },
-    };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    if (err?.code === 'P2002') {
+      const raced = await db.daily_logout_reports.findFirst({
+        where: { employee_id: actor.id, report_date: todayDate },
+      });
+      if (raced && isWithin24Hours(raced.created_at)) {
+        const updated = await db.daily_logout_reports.update({
+          where: { id: raced.id },
+          data: { report_type: reportType, metrics, confirmation: true, updated_at: new Date() },
+        });
+        reportResult = {
+          success: true,
+          message: 'Daily logout report updated successfully.',
+          report: { ...updated, canEdit: true },
+        };
+      } else {
+        throw new ApiError(409, 'Today’s logout report already exists.');
+      }
+    } else if (err?.code === 'P2021' || err?.code === 'P2022') {
+      throw new ApiError(503, 'Daily logout reports table schema is out of date. Run prisma migrate deploy.');
+    } else {
+      throw err;
+    }
   }
 
   // Auto-record shift_out on today's attendance record
