@@ -32,6 +32,15 @@ export async function authorizeObject(request, key, write = false) {
       select: { id: true },
     });
     if (courseThumb) return actor;
+    const material = await db.resources.findFirst({
+      where: {
+        file_url: objectUrl(key),
+        NOT: { resource_type: 'CAREER' },
+        courses: courseScope(actor),
+      },
+      select: { id: true },
+    });
+    if (material) return actor;
   }
   if (!write) {
     const announcements = await db.announcements.findMany({

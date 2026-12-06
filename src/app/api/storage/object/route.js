@@ -1,6 +1,6 @@
 import { authorizeObject } from '@/lib/server/storage-access';
 import { errorResponse } from '@/lib/server/api';
-import { validObjectSignature, r2Request } from '@/lib/server/r2';
+import { validObjectSignature, r2Request, objectUrl } from '@/lib/server/r2';
 import { getPrisma } from '@/lib/prisma';
 export const runtime = 'nodejs';
 export async function GET(request) {
@@ -10,21 +10,34 @@ export async function GET(request) {
     if (!validObjectSignature(key, url.searchParams.get('signature')))
       return new Response('Invalid file access link.', { status: 403 });
     const actor = await authorizeObject(request, key, request.method === 'DELETE');
-    // A class recording is deliberately playback-only for learners.  Its URL is
-    // still range-enabled for the video element, but a learner cannot turn that
-    // same authenticated URL into a download attachment.
+    // Class recordings and learning materials are view-only for learners.
+    // Their URLs remain range-enabled for inline playback/preview, but learners
+    // cannot turn them into download attachments via ?download=1.
     if (url.searchParams.get('download') === '1' && actor.role === 'STUDENT') {
-      const recordingAudit = await getPrisma().audit_logs.findFirst({
-        where: {
-          action: 'FILE_UPLOADED',
-          entity_type: 'zoom_recording',
-          details: { path: ['key'], equals: key },
-        },
-        orderBy: { created_at: 'desc' },
-        select: { id: true },
-      });
+      const [recordingAudit, materialResource] = await Promise.all([
+        getPrisma().audit_logs.findFirst({
+          where: {
+            action: 'FILE_UPLOADED',
+            entity_type: 'zoom_recording',
+            details: { path: ['key'], equals: key },
+          },
+          orderBy: { created_at: 'desc' },
+          select: { id: true },
+        }),
+        getPrisma().resources.findFirst({
+          where: {
+            file_url: objectUrl(key),
+            NOT: { resource_type: 'CAREER' },
+          },
+          select: { id: true },
+        }),
+      ]);
       if (recordingAudit)
         return new Response('Class recordings are available for online viewing only.', {
+          status: 403,
+        });
+      if (materialResource)
+        return new Response('Learning materials are available for online viewing only.', {
           status: 403,
         });
     }

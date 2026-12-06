@@ -1,12 +1,31 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Eye, X } from 'lucide-react';
 import { api } from './api';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import AnnouncementPoster from '@/components/ui/announcement-poster';
 
+function materialPreviewKind(material) {
+  const url = String(material?.file_url || '');
+  let target = url.toLowerCase();
+  try {
+    const parsed = new URL(url, 'https://local');
+    const key = parsed.searchParams.get('key');
+    target = (key || parsed.pathname || url).toLowerCase();
+  } catch {
+    // Keep raw URL fallback
+  }
+  const type = String(material?.resource_type || '').toUpperCase();
+  if (/\.(png|jpe?g|webp|gif|svg|avif)(\?|$)/i.test(target) || type === 'IMAGE') return 'image';
+  if (/\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(target) || type === 'VIDEO') return 'video';
+  if (/\.pdf(\?|$)/i.test(target)) return 'pdf';
+  return 'other';
+}
+
 export default function DatabaseWorkflows({ kind, title, description }) {
   const { role } = useWorkspace();
   const [lessonId, setLessonId] = useState('');
+  const [activeMaterial, setActiveMaterial] = useState(null);
   const [data, setData] = useState({ records: [] }),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
@@ -151,9 +170,16 @@ export default function DatabaseWorkflows({ kind, title, description }) {
               </>
             )}
             {kind === 'materials' && (
-              <a href={r.file_url} target="_blank" rel="noreferrer">
-                Open learning material
-              </a>
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  onClick={() => setActiveMaterial(r)}
+                >
+                  <Eye size={16} /> View
+                </button>
+              </div>
             )}
             {kind === 'progress' && (
               <>
@@ -317,6 +343,131 @@ export default function DatabaseWorkflows({ kind, title, description }) {
           <p>Your assigned content will appear here when it is published.</p>
         </section>
       )}
+      {activeMaterial && (() => {
+        const previewKind = materialPreviewKind(activeMaterial);
+        const url = activeMaterial.file_url || '';
+        const pdfUrl = `${url}${url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&scrollbar=1`;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeMaterial.title || 'Learning material preview'}
+            onClick={() => setActiveMaterial(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.72)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 16,
+              zIndex: 1000,
+            }}
+          >
+            <div
+              className="card"
+              onClick={(e) => e.stopPropagation()}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{
+                width: '100%',
+                maxWidth: 920,
+                maxHeight: '90vh',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+                padding: 20,
+                overflow: 'hidden',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 18 }}>{activeMaterial.title}</h2>
+                  {activeMaterial.description && (
+                    <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+                      {activeMaterial.description}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close preview"
+                  onClick={() => setActiveMaterial(null)}
+                  style={{
+                    border: '1px solid #e2e8f0',
+                    background: '#fff',
+                    borderRadius: 8,
+                    padding: 6,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+                {previewKind === 'image' && (
+                  <img
+                    src={url}
+                    alt={activeMaterial.title}
+                    draggable={false}
+                    style={{
+                      maxWidth: '100%',
+                      maxHeight: '72vh',
+                      objectFit: 'contain',
+                      display: 'block',
+                      margin: '0 auto',
+                      borderRadius: 8,
+                    }}
+                  />
+                )}
+                {previewKind === 'video' && (
+                  <video
+                    src={url}
+                    controls
+                    controlsList="nodownload noplaybackrate"
+                    disablePictureInPicture
+                    playsInline
+                    style={{
+                      width: '100%',
+                      maxHeight: '72vh',
+                      borderRadius: 8,
+                      background: '#000',
+                    }}
+                  />
+                )}
+                {previewKind === 'pdf' && (
+                  <iframe
+                    src={pdfUrl}
+                    title={activeMaterial.title}
+                    style={{
+                      width: '100%',
+                      height: '72vh',
+                      border: 'none',
+                      borderRadius: 8,
+                      background: '#fff',
+                    }}
+                  />
+                )}
+                {previewKind === 'other' && (
+                  <iframe
+                    src={url}
+                    title={activeMaterial.title}
+                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                    style={{
+                      width: '100%',
+                      height: '72vh',
+                      border: 'none',
+                      borderRadius: 8,
+                      background: '#fff',
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -373,39 +373,96 @@ export default function QuizBuilder() {
                         style={{ width: '100%', marginBottom: isMcq ? 10 : 0 }}
                       />
 
-                      {isMcq && (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
-                          {q.options.map((opt, oIdx) => (
-                            <div
-                              key={oIdx}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                background: opt.isCorrect ? '#ecfdf5' : '#fff',
-                                border: opt.isCorrect ? '1px solid #10b981' : '1px solid #cbd5e1',
-                                borderRadius: 8,
-                                padding: '6px 10px',
-                              }}
-                            >
-                              <input
-                                type="radio"
-                                name={`correct-${q.id}`}
-                                checked={opt.isCorrect}
-                                onChange={() => setCorrectOption(q.id, oIdx)}
-                                title="Mark as correct answer"
-                              />
-                              <input
-                                type="text"
-                                placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
-                                value={opt.optionText}
-                                onChange={(e) => updateOption(q.id, oIdx, e.target.value)}
-                                required
-                                style={{ border: 'none', background: 'transparent', width: '100%', outline: 'none', fontSize: 13 }}
-                              />
+                      {isMcq && (() => {
+                        const correctIdx = Math.max(0, q.options.findIndex((o) => o.isCorrect));
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>
+                                Options (select the correct answer below):
+                              </span>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: '#065f46', margin: 0 }}>
+                                Correct Answer:
+                                <select
+                                  value={correctIdx}
+                                  onChange={(e) => setCorrectOption(q.id, Number(e.target.value))}
+                                  aria-label={`Correct answer for question ${idx + 1}`}
+                                  style={{
+                                    padding: '4px 10px',
+                                    borderRadius: 6,
+                                    border: '1px solid #10b981',
+                                    background: '#ecfdf5',
+                                    color: '#065f46',
+                                    fontWeight: 700,
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  {q.options.map((_, oIdx) => (
+                                    <option key={oIdx} value={oIdx}>
+                                      Option {oIdx + 1} ({String.fromCharCode(65 + oIdx)})
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
                             </div>
-                          ))}
-                        </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                              {q.options.map((opt, oIdx) => (
+                                <div
+                                  key={oIdx}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    background: opt.isCorrect ? '#ecfdf5' : '#fff',
+                                    border: opt.isCorrect ? '1.5px solid #10b981' : '1px solid #cbd5e1',
+                                    borderRadius: 8,
+                                    padding: '6px 10px',
+                                  }}
+                                >
+                                  <input
+                                    type="radio"
+                                    name={`correct-${q.id}`}
+                                    checked={opt.isCorrect}
+                                    onChange={() => setCorrectOption(q.id, oIdx)}
+                                    title={`Set Option ${oIdx + 1} (${String.fromCharCode(65 + oIdx)}) as correct answer`}
+                                  />
+                                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b', minWidth: 16 }}>
+                                    {oIdx + 1}.
+                                  </span>
+                                  <input
+                                    type="text"
+                                    placeholder={`Option ${oIdx + 1} (${String.fromCharCode(65 + oIdx)})`}
+                                    value={opt.optionText}
+                                    onChange={(e) => updateOption(q.id, oIdx, e.target.value)}
+                                    required
+                                    style={{ border: 'none', background: 'transparent', width: '100%', outline: 'none', fontSize: 13 }}
+                                  />
+                                  {opt.isCorrect && (
+                                    <span
+                                      style={{
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        color: '#065f46',
+                                        background: '#d1fae5',
+                                        padding: '2px 7px',
+                                        borderRadius: 12,
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                    >
+                                      ✓ Answer
+                                    </span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {!isMcq && (
+                        <p style={{ margin: '8px 0 0', fontSize: 12, color: '#64748b' }}>
+                          Written answer question ({q.marks} Marks) — students type their response and Mentor / Admin grades it after submission.
+                        </p>
                       )}
                     </div>
                   );
