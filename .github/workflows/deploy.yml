@@ -12,6 +12,7 @@ on:
 jobs:
   build-and-test:
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -36,12 +37,15 @@ jobs:
         run: npm test
 
       - name: Build application
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run build
 
   deploy-production:
     needs: build-and-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     concurrency:
       group: codeemy-lms-production
       cancel-in-progress: false
@@ -79,6 +83,7 @@ jobs:
           sleep 5
 
       - name: Clean up old VPS releases and free disk space
+        timeout-minutes: 10
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -97,6 +102,7 @@ jobs:
 
       - name: Prepare production release
         id: release
+        timeout-minutes: 10
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -128,6 +134,7 @@ jobs:
           echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
 
       - name: Back up, verify restore, and migrate before deployment
+        timeout-minutes: 30
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
@@ -167,16 +174,46 @@ jobs:
             sleep 10
           done
 
+      - name: Record previous active release for rollback
+        id: prev
+        timeout-minutes: 5
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3 4; do
+            prev_dir=$(ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "(nssm get LMSBackend AppDirectory | Out-String).Trim()"' 2>/dev/null)
+            rc=$?
+            if [ "$rc" -eq 0 ]; then
+              prev_dir=$(printf '%s' "$prev_dir" | tr -d '\r' | tail -n 1)
+              echo "app_dir=$prev_dir" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            [ "$rc" -ne 255 ] && exit "$rc"
+            sleep 10
+          done
+          exit 255
+
       - name: Deploy production release
+        id: deploy_release
+        timeout-minutes: 30
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           RELEASE_ID: ${{ steps.release.outputs.release_id }}
+          EXPECTED_SHA: ${{ github.sha }}
         run: |
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "Invalid EXPECTED_SHA: $EXPECTED_SHA"
+            exit 1
+          fi
           for attempt in 1 2 3 4; do
             ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-              "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\LMS\Backend\Deployments\scripts\deploy.ps1 -ReleaseId $RELEASE_ID"
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"\$env:EXPECTED_COMMIT_SHA='$EXPECTED_SHA'; & 'C:\LMS\Backend\Deployments\scripts\deploy.ps1' -ReleaseId '$RELEASE_ID'; exit \$LASTEXITCODE\""
             rc=$?
             [ "$rc" -eq 0 ] && exit 0
             [ "$rc" -ne 255 ] && exit "$rc"
@@ -186,24 +223,62 @@ jobs:
           exit 255
 
       - name: Sync latest code, build, and restart LMSBackend
+        timeout-minutes: 10
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          EXPECTED_SHA: ${{ github.sha }}
         run: |
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "Invalid EXPECTED_SHA: $EXPECTED_SHA"
+            exit 1
+          fi
+          {
+            printf '$env:EXPECTED_COMMIT_SHA = "%s"\n' "$EXPECTED_SHA"
+            cat scripts/sync-vps.ps1
+          } > verify_cmd.ps1
           for attempt in 1 2 3 4; do
             ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
-              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < scripts/sync-vps.ps1
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command -" < verify_cmd.ps1
             rc=$?
-            [ "$rc" -eq 0 ] && exit 0
-            [ "$rc" -ne 255 ] && exit "$rc"
+            if [ "$rc" -eq 0 ]; then
+              rm -f verify_cmd.ps1
+              exit 0
+            fi
+            if [ "$rc" -ne 255 ] || [ "$attempt" -eq 4 ]; then
+              rm -f verify_cmd.ps1
+              exit "$rc"
+            fi
             echo "SSH connection reset (exit 255) on attempt $attempt; retrying in 10s..."
             sleep 10
           done
+          rm -f verify_cmd.ps1
           exit 255
 
       - name: Check public backend health
+        timeout-minutes: 5
         run: |
           curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 15 \
             --output /dev/null https://api.lerno.codeemy.in/api/auth/config
+
+      - name: Rollback to previous release on verification failure
+        if: failure() && steps.deploy_release.outcome == 'success' && steps.prev.outputs.app_dir != ''
+        timeout-minutes: 10
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          PREV_APP_DIR: ${{ steps.prev.outputs.app_dir }}
+        run: |
+          echo "Verification failed after release activation; rolling back LMSBackend to $PREV_APP_DIR"
+          for attempt in 1 2 3 4; do
+            ssh -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+              "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"& { \$ErrorActionPreference='Stop'; if (-not (Test-Path '$PREV_APP_DIR')) { throw 'Rollback directory missing' }; nssm set LMSBackend AppDirectory '$PREV_APP_DIR'; nssm restart LMSBackend; Start-Sleep -Seconds 5; \$s=(nssm status LMSBackend | Out-String).Trim(); if (\$s -ne 'SERVICE_RUNNING') { throw 'Rollback LMSBackend not running' } }\""
+            rc=$?
+            [ "$rc" -eq 0 ] && exit 0
+            [ "$rc" -ne 255 ] && exit "$rc"
+            sleep 10
+          done
+          exit 255
 

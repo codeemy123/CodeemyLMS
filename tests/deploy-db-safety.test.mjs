@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { parseDatabaseUrl, validateDatabaseTargets } from '../scripts/deploy-db-safety.mjs';
 
 const runtimeUrl = 'postgresql://codeemy_app:runtime-test@127.0.0.1:5432/codeemy_lms';
@@ -92,20 +94,84 @@ test('production workflow gates release deployment on database backup and migrat
   );
 });
 
-test('post-deployment sync neither embeds DB credentials nor runs migrations', () => {
+test('post-deployment verification is strictly read-only and never embeds DB credentials or runs migrations', () => {
   assert.doesNotMatch(postDeploySync, /postgresql:\/\/[^/\s]+:[^@\s]+@/i);
   assert.doesNotMatch(postDeploySync, /PGPASSWORD/);
   assert.doesNotMatch(postDeploySync, /prisma migrate deploy/);
-  assert.doesNotMatch(postDeploySync, /SetEnvironmentVariable\('DATABASE_URL'/);
-  for (const name of ['GOOGLE_APPLICATION_CREDENTIALS', 'LMS_ADMIN_EMAILS', 'LMS_DATABASE_MODE']) {
-    const guard = postDeploySync.indexOf(`GetEnvironmentVariable('${name}', 'Machine')`);
-    const setter = postDeploySync.indexOf(`SetEnvironmentVariable('${name}'`);
-    assert.ok(guard >= 0 && setter > guard);
-  }
+  assert.doesNotMatch(postDeploySync, /SetEnvironmentVariable/);
+  assert.doesNotMatch(postDeploySync, /Add-Content/);
+  assert.doesNotMatch(postDeploySync, /nssm\s+(set|restart)/i);
+  assert.doesNotMatch(postDeploySync, /\bgit\s+(clone|fetch|reset)\b/i);
+  assert.doesNotMatch(postDeploySync, /npm run build|next build/);
+  assert.doesNotMatch(postDeploySync, /\$proc\.Kill\(\$true\)/);
 });
 
 test('recording compatibility migration renames legacy columns without discarding data', () => {
   assert.match(recordingMigration, /RENAME COLUMN size_bytes TO file_size_bytes/);
   assert.match(recordingMigration, /RENAME COLUMN lease_until TO lease_expires_at/);
   assert.doesNotMatch(recordingMigration, /\b(DROP TABLE|DELETE FROM|TRUNCATE)\b/i);
+});
+
+test('post-deployment verification enforces isolated release checks, mandatory commit SHA, dotenv resolution, Prisma disconnect, locking, and rollback', () => {
+  assert.match(postDeploySync, /BUILD_ID/);
+  assert.match(postDeploySync, /EXPECTED_COMMIT_SHA/);
+  assert.match(postDeploySync, /Mandatory commit verification failed/);
+  assert.match(postDeploySync, /Deployed commit metadata .* is missing/);
+  assert.match(postDeploySync, /createRequire\(path\.join\(cwd,\s*'package\.json'\)\)/);
+  assert.match(postDeploySync, /\$disconnect/);
+  assert.doesNotMatch(postDeploySync, /Wi-Fi guard is active/);
+  assert.match(postDeploySync, /Global\\CodeemyLmsSyncVpsLock/);
+  assert.match(postDeploySync, /taskkill\.exe/);
+  assert.match(workflow, /timeout-minutes:\s*30/);
+  assert.match(workflow, /timeout-minutes:\s*60/);
+  assert.match(workflow, /EXPECTED_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/);
+  assert.match(workflow, /Rollback to previous release on verification failure/);
+  assert.match(workflow, /concurrency:\s*\r?\n\s*group:\s*codeemy-lms-production/);
+  assert.match(workflow, /cancel-in-progress:\s*false/);
+});
+
+test('sync-vps.ps1 passes PowerShell 5.1 AST parsing and Invoke-TimedCommand terminates hung processes', (t) => {
+  if (process.platform !== 'win32') {
+    t.skip('PowerShell behavioral test requires Windows.');
+    return;
+  }
+  const syncPath = fileURLToPath(new URL('../scripts/sync-vps.ps1', import.meta.url));
+  const astOutput = execFileSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      `$t=$null;$e=$null;$null=[System.Management.Automation.Language.Parser]::ParseFile('${syncPath.replace(/'/g, "''")}',[ref]$t,[ref]$e); if($e.Count -gt 0){$e|Format-List; exit 1}; Write-Output 'AST_OK'`,
+    ],
+    { encoding: 'utf8' },
+  );
+  assert.match(astOutput, /AST_OK/);
+
+  // Extract Invoke-TimedCommand and verify it completes fast commands and kills hung ones cleanly
+  const fnMatch = postDeploySync.match(/function Invoke-TimedCommand\s*\{[\s\S]*?\r?\n\}/);
+  assert.ok(fnMatch, 'Invoke-TimedCommand function should exist in sync-vps.ps1');
+  const script = `
+$ErrorActionPreference = 'Stop'
+${fnMatch[0]}
+Invoke-TimedCommand -Name 'fast-node' -FilePath 'node' -Arguments '-e "console.log(123)"' -TimeoutSeconds 5
+try {
+  Invoke-TimedCommand -Name 'hung-node' -FilePath 'node' -Arguments '-e "setTimeout(() => {}, 30000)"' -TimeoutSeconds 1
+  Write-Output 'UNEXPECTED_SUCCESS'
+  exit 1
+} catch {
+  if ($_.Exception.Message -match 'timed out after 1 seconds') {
+    Write-Output 'TIMEOUT_HANDLED_OK'
+  } else {
+    Write-Output $_.Exception.Message
+    exit 1
+  }
+}
+`;
+  const behaviorOutput = execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-Command', script],
+    { encoding: 'utf8', timeout: 15000 },
+  );
+  assert.match(behaviorOutput, /123/);
+  assert.match(behaviorOutput, /TIMEOUT_HANDLED_OK/);
 });
