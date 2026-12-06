@@ -107,14 +107,18 @@ test('learning materials enforce course-scoped read access, view-only inline pre
   const storageAccess = readFileSync(new URL('../src/lib/server/storage-access.js', import.meta.url), 'utf8');
   const objectRoute = readFileSync(new URL('../src/app/api/storage/object/route.js', import.meta.url), 'utf8');
   const workflows = readFileSync(new URL('../src/features/database/workflows.js', import.meta.url), 'utf8');
+  const modal = readFileSync(new URL('../src/components/ui/material-preview-modal.js', import.meta.url), 'utf8');
+  const adminHub = readFileSync(new URL('../src/features/management/components/admin-materials-hub.js', import.meta.url), 'utf8');
 
   assert.match(storageAccess, /db\.resources\.findFirst/);
   assert.match(storageAccess, /courses:\s*courseScope\(actor\)/);
   assert.match(objectRoute, /Learning materials are available for online viewing only\./);
   assert.match(objectRoute, /inferredType/);
-  assert.match(workflows, /createPortal\(/);
-  assert.match(workflows, /normalizePreviewUrl/);
-  assert.match(workflows, /toolbar=0&navpanes=0/);
-  assert.match(workflows, /controlsList="nodownload/);
-  assert.doesNotMatch(workflows, /download=\{/);
+  assert.match(workflows, /MaterialPreviewModal/);
+  assert.match(adminHub, /MaterialPreviewModal/);
+  assert.match(modal, /createPortal\(/);
+  assert.match(modal, /normalizePreviewUrl/);
+  assert.match(modal, /toolbar=0&navpanes=0/);
+  assert.match(modal, /controlsList="nodownload/);
+  assert.doesNotMatch(modal, /download=\{/);
 });

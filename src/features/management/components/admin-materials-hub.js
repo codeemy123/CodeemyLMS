@@ -4,7 +4,7 @@ import {
   BookOpen,
   Bookmark,
   ChevronDown,
-  ExternalLink,
+  Eye,
   FileText,
   Film,
   Link2,
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/features/database/api';
 import { AdminRecordForm } from './admin-record-editor';
+import MaterialPreviewModal from '@/components/ui/material-preview-modal';
 
 function formatDate(dateVal) {
   if (!dateVal) return '—';
@@ -61,6 +62,7 @@ export default function AdminMaterialsHub() {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [actionMenuId, setActionMenuId] = useState(null);
   const [editorState, setEditorState] = useState(null); // { entity: 'resources' | 'lessons', record?: object }
+  const [previewMaterial, setPreviewMaterial] = useState(null);
 
   async function loadAll() {
     setLoading(true);
@@ -384,14 +386,14 @@ export default function AdminMaterialsHub() {
                       <div className="materials-file-cell">
                         <FileTypeIcon type={row.type} url={row.url} />
                         {row.url ? (
-                          <a
-                            href={row.url}
-                            target="_blank"
-                            rel="noreferrer"
+                          <button
+                            type="button"
                             className="materials-file-link"
+                            style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }}
+                            onClick={() => setPreviewMaterial(row)}
                           >
                             {row.title}
-                          </a>
+                          </button>
                         ) : (
                           <span className="materials-file-title">{row.title}</span>
                         )}
@@ -419,9 +421,15 @@ export default function AdminMaterialsHub() {
                       {actionMenuId === row.id && (
                         <div className="materials-row-menu" onClick={(e) => e.stopPropagation()}>
                           {row.url && (
-                            <a href={row.url} target="_blank" rel="noreferrer">
-                              <ExternalLink size={14} /> Open File
-                            </a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActionMenuId(null);
+                                setPreviewMaterial(row);
+                              }}
+                            >
+                              <Eye size={14} /> View File
+                            </button>
                           )}
                           {(row.entity === 'resources' || row.entity === 'lessons') && (
                             <>
@@ -453,6 +461,10 @@ export default function AdminMaterialsHub() {
           </table>
         </div>
       </section>
+      <MaterialPreviewModal
+        material={previewMaterial}
+        onClose={() => setPreviewMaterial(null)}
+      />
     </div>
   );
 }

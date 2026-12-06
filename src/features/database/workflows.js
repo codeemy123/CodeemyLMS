@@ -1,60 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Eye, X } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { api } from './api';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import AnnouncementPoster from '@/components/ui/announcement-poster';
-
-function normalizePreviewUrl(rawUrl) {
-  const url = String(rawUrl || '').trim();
-  if (!url) return '';
-  try {
-    const parsed = new URL(url, 'https://local');
-    const host = parsed.hostname.toLowerCase();
-    // Convert Google Drive /view or ?id= links into embeddable /preview URLs
-    if (host === 'drive.google.com') {
-      const fileMatch = parsed.pathname.match(/\/file\/d\/([^/]+)/);
-      const id = fileMatch?.[1] || parsed.searchParams.get('id');
-      if (id) return `https://drive.google.com/file/d/${id}/preview`;
-    }
-    if (host === 'docs.google.com') {
-      return url.replace(/\/(edit|view)(\?.*)?$/i, '/preview$2');
-    }
-    // Convert YouTube watch/short links into embeddable URLs
-    if (host === 'youtu.be') {
-      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
-      if (id) return `https://www.youtube.com/embed/${id}`;
-    }
-    if (host === 'www.youtube.com' || host === 'youtube.com' || host === 'm.youtube.com') {
-      const v = parsed.searchParams.get('v');
-      if (v) return `https://www.youtube.com/embed/${v}`;
-      const shortsMatch = parsed.pathname.match(/^\/shorts\/([^/]+)/);
-      if (shortsMatch?.[1]) return `https://www.youtube.com/embed/${shortsMatch[1]}`;
-    }
-  } catch {
-    // Keep raw URL fallback
-  }
-  return url;
-}
-
-function materialPreviewKind(material) {
-  const url = String(material?.file_url || '');
-  let target = url.toLowerCase();
-  try {
-    const parsed = new URL(url, 'https://local');
-    const key = parsed.searchParams.get('key');
-    target = (key || parsed.pathname || url).toLowerCase();
-  } catch {
-    // Keep raw URL fallback
-  }
-  const type = String(material?.resource_type || '').toUpperCase();
-  if (/\.(png|jpe?g|webp|gif|svg|avif)(\?|$)/i.test(target) || type === 'IMAGE') return 'image';
-  if (/\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(target)) return 'video';
-  if (type === 'VIDEO' && !/youtube\.com|youtu\.be|drive\.google\.com/i.test(url)) return 'video';
-  if (/\.pdf(\?|$)/i.test(target)) return 'pdf';
-  return 'other';
-}
+import MaterialPreviewModal from '@/components/ui/material-preview-modal';
 
 export default function DatabaseWorkflows({ kind, title, description }) {
   const { role } = useWorkspace();
@@ -377,134 +327,10 @@ export default function DatabaseWorkflows({ kind, title, description }) {
           <p>Your assigned content will appear here when it is published.</p>
         </section>
       )}
-      {activeMaterial && typeof document !== 'undefined' && (() => {
-        const previewKind = materialPreviewKind(activeMaterial);
-        const url = normalizePreviewUrl(activeMaterial.file_url);
-        const pdfUrl = url ? `${url}${url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&scrollbar=1` : '';
-        return createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={activeMaterial.title || 'Learning material preview'}
-            onClick={() => setActiveMaterial(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(15, 23, 42, 0.72)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 16,
-              zIndex: 9999,
-            }}
-          >
-            <div
-              className="card"
-              onClick={(e) => e.stopPropagation()}
-              onContextMenu={(e) => e.preventDefault()}
-              style={{
-                width: '100%',
-                maxWidth: 920,
-                maxHeight: '90vh',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-                padding: 20,
-                overflow: 'hidden',
-                background: '#fff',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                <div>
-                  <h2 style={{ margin: 0, fontSize: 18 }}>{activeMaterial.title}</h2>
-                  {activeMaterial.description && (
-                    <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                      {activeMaterial.description}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close preview"
-                  onClick={() => setActiveMaterial(null)}
-                  style={{
-                    border: '1px solid #e2e8f0',
-                    background: '#fff',
-                    borderRadius: 8,
-                    padding: 6,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-                {!url ? (
-                  <p style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>
-                    No file or preview URL is attached to this learning material.
-                  </p>
-                ) : previewKind === 'image' ? (
-                  <img
-                    src={url}
-                    alt={activeMaterial.title}
-                    draggable={false}
-                    style={{
-                      maxWidth: '100%',
-                      maxHeight: '72vh',
-                      objectFit: 'contain',
-                      display: 'block',
-                      margin: '0 auto',
-                      borderRadius: 8,
-                    }}
-                  />
-                ) : previewKind === 'video' ? (
-                  <video
-                    src={url}
-                    controls
-                    controlsList="nodownload noplaybackrate"
-                    disablePictureInPicture
-                    playsInline
-                    style={{
-                      width: '100%',
-                      maxHeight: '72vh',
-                      borderRadius: 8,
-                      background: '#000',
-                    }}
-                  />
-                ) : previewKind === 'pdf' ? (
-                  <iframe
-                    src={pdfUrl}
-                    title={activeMaterial.title}
-                    style={{
-                      width: '100%',
-                      height: '72vh',
-                      border: 'none',
-                      borderRadius: 8,
-                      background: '#fff',
-                    }}
-                  />
-                ) : (
-                  <iframe
-                    src={url}
-                    title={activeMaterial.title}
-                    allow="autoplay; fullscreen"
-                    style={{
-                      width: '100%',
-                      height: '72vh',
-                      border: 'none',
-                      borderRadius: 8,
-                      background: '#fff',
-                    }}
-                  />
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body,
-        );
-      })()}
+      <MaterialPreviewModal
+        material={activeMaterial}
+        onClose={() => setActiveMaterial(null)}
+      />
     </div>
   );
 }
