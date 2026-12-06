@@ -1,9 +1,42 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, X } from 'lucide-react';
 import { api } from './api';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import AnnouncementPoster from '@/components/ui/announcement-poster';
+
+function normalizePreviewUrl(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return '';
+  try {
+    const parsed = new URL(url, 'https://local');
+    const host = parsed.hostname.toLowerCase();
+    // Convert Google Drive /view or ?id= links into embeddable /preview URLs
+    if (host === 'drive.google.com') {
+      const fileMatch = parsed.pathname.match(/\/file\/d\/([^/]+)/);
+      const id = fileMatch?.[1] || parsed.searchParams.get('id');
+      if (id) return `https://drive.google.com/file/d/${id}/preview`;
+    }
+    if (host === 'docs.google.com') {
+      return url.replace(/\/(edit|view)(\?.*)?$/i, '/preview$2');
+    }
+    // Convert YouTube watch/short links into embeddable URLs
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+    if (host === 'www.youtube.com' || host === 'youtube.com' || host === 'm.youtube.com') {
+      const v = parsed.searchParams.get('v');
+      if (v) return `https://www.youtube.com/embed/${v}`;
+      const shortsMatch = parsed.pathname.match(/^\/shorts\/([^/]+)/);
+      if (shortsMatch?.[1]) return `https://www.youtube.com/embed/${shortsMatch[1]}`;
+    }
+  } catch {
+    // Keep raw URL fallback
+  }
+  return url;
+}
 
 function materialPreviewKind(material) {
   const url = String(material?.file_url || '');
@@ -17,7 +50,8 @@ function materialPreviewKind(material) {
   }
   const type = String(material?.resource_type || '').toUpperCase();
   if (/\.(png|jpe?g|webp|gif|svg|avif)(\?|$)/i.test(target) || type === 'IMAGE') return 'image';
-  if (/\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(target) || type === 'VIDEO') return 'video';
+  if (/\.(mp4|webm|mov|m4v|ogg)(\?|$)/i.test(target)) return 'video';
+  if (type === 'VIDEO' && !/youtube\.com|youtu\.be|drive\.google\.com/i.test(url)) return 'video';
   if (/\.pdf(\?|$)/i.test(target)) return 'pdf';
   return 'other';
 }
@@ -343,11 +377,11 @@ export default function DatabaseWorkflows({ kind, title, description }) {
           <p>Your assigned content will appear here when it is published.</p>
         </section>
       )}
-      {activeMaterial && (() => {
+      {activeMaterial && typeof document !== 'undefined' && (() => {
         const previewKind = materialPreviewKind(activeMaterial);
-        const url = activeMaterial.file_url || '';
-        const pdfUrl = `${url}${url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&scrollbar=1`;
-        return (
+        const url = normalizePreviewUrl(activeMaterial.file_url);
+        const pdfUrl = url ? `${url}${url.includes('#') ? '&' : '#'}toolbar=0&navpanes=0&scrollbar=1` : '';
+        return createPortal(
           <div
             role="dialog"
             aria-modal="true"
@@ -361,7 +395,7 @@ export default function DatabaseWorkflows({ kind, title, description }) {
               alignItems: 'center',
               justifyContent: 'center',
               padding: 16,
-              zIndex: 1000,
+              zIndex: 9999,
             }}
           >
             <div
@@ -377,6 +411,7 @@ export default function DatabaseWorkflows({ kind, title, description }) {
                 gap: 12,
                 padding: 20,
                 overflow: 'hidden',
+                background: '#fff',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -406,7 +441,11 @@ export default function DatabaseWorkflows({ kind, title, description }) {
                 </button>
               </div>
               <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
-                {previewKind === 'image' && (
+                {!url ? (
+                  <p style={{ padding: 24, textAlign: 'center', color: '#64748b' }}>
+                    No file or preview URL is attached to this learning material.
+                  </p>
+                ) : previewKind === 'image' ? (
                   <img
                     src={url}
                     alt={activeMaterial.title}
@@ -420,8 +459,7 @@ export default function DatabaseWorkflows({ kind, title, description }) {
                       borderRadius: 8,
                     }}
                   />
-                )}
-                {previewKind === 'video' && (
+                ) : previewKind === 'video' ? (
                   <video
                     src={url}
                     controls
@@ -435,8 +473,7 @@ export default function DatabaseWorkflows({ kind, title, description }) {
                       background: '#000',
                     }}
                   />
-                )}
-                {previewKind === 'pdf' && (
+                ) : previewKind === 'pdf' ? (
                   <iframe
                     src={pdfUrl}
                     title={activeMaterial.title}
@@ -448,12 +485,11 @@ export default function DatabaseWorkflows({ kind, title, description }) {
                       background: '#fff',
                     }}
                   />
-                )}
-                {previewKind === 'other' && (
+                ) : (
                   <iframe
                     src={url}
                     title={activeMaterial.title}
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                    allow="autoplay; fullscreen"
                     style={{
                       width: '100%',
                       height: '72vh',
@@ -465,7 +501,8 @@ export default function DatabaseWorkflows({ kind, title, description }) {
                 )}
               </div>
             </div>
-          </div>
+          </div>,
+          document.body,
         );
       })()}
     </div>

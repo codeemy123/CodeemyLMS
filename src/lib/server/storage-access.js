@@ -34,7 +34,7 @@ export async function authorizeObject(request, key, write = false) {
     if (courseThumb) return actor;
     const material = await db.resources.findFirst({
       where: {
-        file_url: objectUrl(key),
+        OR: [{ file_url: objectUrl(key) }, { file_url: { endsWith: objectUrl(key) } }],
         NOT: { resource_type: 'CAREER' },
         courses: courseScope(actor),
       },

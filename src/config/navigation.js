@@ -90,7 +90,6 @@ export const navigation = {
 export const adminLearningManager = [
   ['Live Classes', CalendarDays],
   ['Prerecorded Modules', Play],
-  ['Manage Books', BookOpen],
   ['Study Materials', FileText],
   ['Quiz', ClipboardList],
   ['1:1 Consultations', MessageSquare],
