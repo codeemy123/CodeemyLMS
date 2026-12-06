@@ -56,7 +56,26 @@ export async function GET(request) {
     });
     for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges'])
       if (response.headers.has(name)) headers.set(name, response.headers.get(name));
-    const type = response.headers.get('content-type') || 'application/octet-stream';
+    const rawType = response.headers.get('content-type') || '';
+    const lowerKey = key.toLowerCase();
+    const inferredType = lowerKey.endsWith('.pdf')
+      ? 'application/pdf'
+      : lowerKey.endsWith('.png')
+        ? 'image/png'
+        : lowerKey.endsWith('.jpg') || lowerKey.endsWith('.jpeg')
+          ? 'image/jpeg'
+          : lowerKey.endsWith('.webp')
+            ? 'image/webp'
+            : lowerKey.endsWith('.gif')
+              ? 'image/gif'
+              : lowerKey.endsWith('.mp4')
+                ? 'video/mp4'
+                : lowerKey.endsWith('.webm')
+                  ? 'video/webm'
+                  : '';
+    const type =
+      !rawType || rawType === 'application/octet-stream' ? inferredType || 'application/octet-stream' : rawType;
+    if (type !== rawType) headers.set('content-type', type);
     const preview =
       type.startsWith('image/') || type.startsWith('video/') || type === 'application/pdf';
     headers.set(

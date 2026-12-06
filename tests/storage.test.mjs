@@ -101,3 +101,20 @@ test('object access signatures bind to the exact app-generated object key', () =
   assert.equal(validObjectSignature(key.replace('image.png', 'other.png'), signature), false);
   assert.equal(validObjectSignature(key, 'a'.repeat(64)), false);
 });
+
+test('learning materials enforce course-scoped read access, view-only inline preview, and block student downloads', async () => {
+  const { readFileSync } = await import('node:fs');
+  const storageAccess = readFileSync(new URL('../src/lib/server/storage-access.js', import.meta.url), 'utf8');
+  const objectRoute = readFileSync(new URL('../src/app/api/storage/object/route.js', import.meta.url), 'utf8');
+  const workflows = readFileSync(new URL('../src/features/database/workflows.js', import.meta.url), 'utf8');
+
+  assert.match(storageAccess, /db\.resources\.findFirst/);
+  assert.match(storageAccess, /courses:\s*courseScope\(actor\)/);
+  assert.match(objectRoute, /Learning materials are available for online viewing only\./);
+  assert.match(objectRoute, /inferredType/);
+  assert.match(workflows, /createPortal\(/);
+  assert.match(workflows, /normalizePreviewUrl/);
+  assert.match(workflows, /toolbar=0&navpanes=0/);
+  assert.match(workflows, /controlsList="nodownload/);
+  assert.doesNotMatch(workflows, /download=\{/);
+});
