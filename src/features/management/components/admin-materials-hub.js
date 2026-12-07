@@ -18,6 +18,7 @@ import {
 import { api } from '@/features/database/api';
 import { AdminRecordForm } from './admin-record-editor';
 import MaterialPreviewModal from '@/components/ui/material-preview-modal';
+import CompletedClassesTable from '@/features/database/completed-classes-table';
 
 function formatDateTimeIST(dateVal) {
   if (!dateVal) return '—';
@@ -362,6 +363,27 @@ export default function AdminMaterialsHub() {
           </p>
         )}
 
+        {tab === 'recordings' ? (
+          <CompletedClassesTable
+            rows={recordings
+              .filter((rec) => {
+                const q = query.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  String(rec.class_title || rec.title || '').toLowerCase().includes(q) ||
+                  String(rec.mentor_name || '').toLowerCase().includes(q) ||
+                  String(rec.batch_name || '').toLowerCase().includes(q) ||
+                  String(rec.course_title || '').toLowerCase().includes(q)
+                );
+              })
+              .map((rec) => ({
+                ...rec,
+                class_type: 'Live Class',
+              }))}
+            loading={loading}
+            emptyText="No completed class recordings found yet."
+          />
+        ) : (
         <div className="materials-table-wrap">
           <table className="materials-table">
             <thead>
@@ -487,6 +509,7 @@ export default function AdminMaterialsHub() {
             </tbody>
           </table>
         </div>
+        )}
       </section>
       <MaterialPreviewModal
         material={previewMaterial}

@@ -2,8 +2,8 @@ import { authenticated } from '@/lib/server/auth';
 import { courseScope } from '@/lib/server/data-access';
 import { jsonBody, roleAllowed, text, choice, uuid, ApiError } from '@/lib/server/api';
 export const runtime = 'nodejs';
-export const GET = authenticated(async (_request, _context, actor, db) => ({
-  courses: await db.courses.findMany({
+export const GET = authenticated(async (_request, _context, actor, db) => {
+  const courses = await db.courses.findMany({
     where: courseScope(actor),
     orderBy: { created_at: 'desc' },
     include: {
@@ -15,7 +15,17 @@ export const GET = authenticated(async (_request, _context, actor, db) => ({
             : actor.role === 'MENTOR'
               ? { mentor_id: actor.id }
               : { batch_members: { some: { student_id: actor.id } } },
-        select: { id: true, name: true },
+        select: {
+          id: true,
+          name: true,
+          _count: { select: { batch_members: true } },
+        },
+      },
+      _count: {
+        select: {
+          assessments: actor.role === 'STUDENT' ? { where: { status: 'PUBLISHED' } } : true,
+          resources: { where: { NOT: { resource_type: 'CAREER' } } },
+        },
       },
       course_modules: {
         include: {
@@ -27,8 +37,17 @@ export const GET = authenticated(async (_request, _context, actor, db) => ({
         orderBy: { sort_order: 'asc' },
       },
     },
-  }),
-}));
+  });
+  return {
+    courses: courses.map(({ _count, ...course }) => ({
+      ...course,
+      activeBatchCount: course.batches?.length || 0,
+      studentCount: (course.batches || []).reduce((sum, b) => sum + (b._count?.batch_members || 0), 0),
+      quizCount: _count?.assessments || 0,
+      materialCount: _count?.resources || 0,
+    })),
+  };
+});
 export const POST = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN']);
   const body = await jsonBody(request);

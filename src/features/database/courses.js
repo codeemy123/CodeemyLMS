@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Clock, ArrowUpRight, BookOpen, ImagePlus, X, Pencil, Trash2 } from 'lucide-react';
+import { Clock, ArrowUpRight, BookOpen, ImagePlus, X, Pencil, Trash2, Users, ClipboardList, FileText } from 'lucide-react';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { api } from './api';
 import { uploadFile } from '@/lib/uploads';
+import CompletedClassesTable from './completed-classes-table';
 
 function formatDuration(course) {
   if (course.level && course.level.trim()) return course.level.trim();
@@ -20,7 +21,23 @@ export default function DatabaseCourses() {
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [courseClasses, setCourseClasses] = useState([]);
+  const [courseClassesLoading, setCourseClassesLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  async function openCourseView(course) {
+    setViewing(course);
+    setCourseClasses([]);
+    setCourseClassesLoading(true);
+    try {
+      const data = await api('/api/class-recordings?courseId=' + encodeURIComponent(course.id));
+      setCourseClasses(data.completedClasses || []);
+    } catch {
+      setCourseClasses([]);
+    } finally {
+      setCourseClassesLoading(false);
+    }
+  }
 
   // Thumbnail upload state for Create / Edit form
   const [thumbnailUrl, setThumbnailUrl] = useState('');
@@ -271,6 +288,7 @@ export default function DatabaseCourses() {
             >
               {/* Thumbnail Banner */}
               <div
+                onClick={() => openCourseView(course)}
                 style={{
                   position: 'relative',
                   width: '100%',
@@ -279,6 +297,7 @@ export default function DatabaseCourses() {
                     ? '#f1f5f9'
                     : 'linear-gradient(135deg, #312e81 0%, #4f46e5 55%, #7c3aed 100%)',
                   overflow: 'hidden',
+                  cursor: 'pointer',
                 }}
               >
                 {course.thumbnail ? (
@@ -306,6 +325,22 @@ export default function DatabaseCourses() {
                     <span style={{ fontSize: 13, fontWeight: 700 }}>{course.category || 'Course'}</span>
                   </div>
                 )}
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    bottom: 10,
+                    background: '#0284c7',
+                    color: '#fff',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    padding: '4px 10px',
+                    borderRadius: 20,
+                    boxShadow: '0 2px 8px rgba(0,0,0,0.2)',
+                  }}
+                >
+                  {course.activeBatchCount ?? course.batches?.length ?? 0} Active {(course.activeBatchCount ?? course.batches?.length ?? 0) === 1 ? 'Batch' : 'Batches'}
+                </span>
               </div>
 
               {/* Card Body */}
@@ -315,7 +350,10 @@ export default function DatabaseCourses() {
                   <span>Duration - {durationText}</span>
                 </div>
 
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', lineHeight: 1.35 }}>
+                <h3
+                  onClick={() => openCourseView(course)}
+                  style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a', lineHeight: 1.35, cursor: 'pointer' }}
+                >
                   {course.title}
                 </h3>
 
@@ -334,6 +372,29 @@ export default function DatabaseCourses() {
                 >
                   {course.description || 'Explore structured lessons, live classes, and guided practice in this program.'}
                 </p>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '8px 0 2px',
+                    fontSize: 12,
+                    color: '#475569',
+                    fontWeight: 600,
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Users size={13} color="#0284c7" /> {course.studentCount ?? 0} Students
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <ClipboardList size={13} color="#0284c7" /> {course.quizCount ?? 0} Quiz
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <FileText size={13} color="#0284c7" /> {course.materialCount ?? 0} Study Material
+                  </span>
+                </div>
 
                 {/* Card Footer */}
                 <div
@@ -397,7 +458,7 @@ export default function DatabaseCourses() {
 
                   <button
                     type="button"
-                    onClick={() => setViewing(course)}
+                    onClick={() => openCourseView(course)}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -448,7 +509,7 @@ export default function DatabaseCourses() {
               background: '#fff',
               borderRadius: 16,
               width: '100%',
-              maxWidth: 680,
+              maxWidth: 880,
               maxHeight: '90vh',
               overflowY: 'auto',
               boxShadow: '0 24px 60px rgba(0,0,0,0.25)',
@@ -499,6 +560,15 @@ export default function DatabaseCourses() {
                     <strong>Batches:</strong> {viewing.batches.map((b) => b.name).join(', ')}
                   </div>
                 )}
+              </div>
+
+              <div>
+                <h3 style={{ margin: '6px 0 10px', fontSize: 16 }}>Completed Classes &amp; Recordings</h3>
+                <CompletedClassesTable
+                  rows={courseClasses}
+                  loading={courseClassesLoading}
+                  emptyText="No completed live classes recorded for this course yet."
+                />
               </div>
 
               {viewing.course_modules?.length > 0 && (

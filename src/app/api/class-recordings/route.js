@@ -1,6 +1,6 @@
 import { authenticated } from '@/lib/server/auth';
 import { jsonBody, text, uuid, roleAllowed, ApiError } from '@/lib/server/api';
-import { requireSession } from '@/lib/server/data-access';
+import { requireSession, requireCourse, sessionScope } from '@/lib/server/data-access';
 import { discoverRecordings, zoomApi, occurrencePath } from '@/lib/server/zoom';
 import { triggerRecordingTransfer } from '@/lib/server/recording-transfer';
 import { objectUrl } from '@/lib/server/r2';
@@ -78,12 +78,14 @@ export const GET = authenticated(async (request, _context, actor, db) => {
                     id: true,
                     title: true,
                     start_at: true,
+                    end_at: true,
                     users: { select: { full_name: true, email: true } },
                     batches: {
                       select: {
                         id: true,
                         name: true,
                         course_id: true,
+                        courses: { select: { title: true } },
                         users: { select: { full_name: true, email: true } },
                       },
                     },
@@ -111,15 +113,22 @@ export const GET = authenticated(async (request, _context, actor, db) => {
       return {
         recordings: recordings.map(({ object_key, size_bytes, zoom_class_links, ...r }) => {
           const cs = zoom_class_links?.class_sessions;
+          const durationMinutes =
+            cs?.start_at && cs?.end_at
+              ? Math.max(1, Math.round((new Date(cs.end_at).getTime() - new Date(cs.start_at).getTime()) / 60000))
+              : null;
           return {
             ...r,
             size: size_bytes?.toString() || null,
             url: r.status === 'READY' && object_key ? objectUrl(object_key) : null,
             class_title: cs?.title || null,
             class_start_at: cs?.start_at || null,
+            class_end_at: cs?.end_at || null,
+            duration_minutes: durationMinutes,
             class_number: cs?.id ? classNumberMap.get(cs.id) || null : null,
             mentor_name: cs?.users?.full_name || cs?.batches?.users?.full_name || null,
             course_id: cs?.batches?.course_id || null,
+            course_title: cs?.batches?.courses?.title || null,
             batch_name: cs?.batches?.name || null,
           };
         }),
@@ -130,6 +139,59 @@ export const GET = authenticated(async (request, _context, actor, db) => {
       }
       throw err;
     }
+  }
+
+  if (params.get('courseId')) {
+    const courseId = uuid(params.get('courseId'));
+    await requireCourse(db, actor, courseId);
+    const sessions = await db.class_sessions.findMany({
+      where: {
+        ...sessionScope(actor),
+        batches: { course_id: courseId },
+        start_at: { lte: new Date() },
+      },
+      orderBy: { start_at: 'desc' },
+      include: {
+        users: { select: { full_name: true } },
+        batches: {
+          select: {
+            id: true,
+            name: true,
+            users: { select: { full_name: true } },
+          },
+        },
+        zoom_class_links: {
+          include: {
+            recordings: {
+              where: actor.role === 'STUDENT' ? { status: 'READY' } : {},
+              orderBy: { created_at: 'desc' },
+            },
+          },
+        },
+      },
+    });
+    const completedClasses = sessions.map((cs) => {
+      const rec = cs.zoom_class_links?.[0]?.recordings?.[0] || null;
+      const durationMinutes =
+        cs.start_at && cs.end_at
+          ? Math.max(1, Math.round((new Date(cs.end_at).getTime() - new Date(cs.start_at).getTime()) / 60000))
+          : null;
+      return {
+        id: rec?.id || cs.id,
+        class_id: cs.id,
+        class_title: cs.title,
+        class_type: 'Live Class',
+        mentor_name: cs.users?.full_name || cs.batches?.users?.full_name || 'Assigned Mentor',
+        batch_name: cs.batches?.name || null,
+        class_start_at: cs.start_at,
+        class_end_at: cs.end_at,
+        duration_minutes: durationMinutes,
+        status: rec?.status || 'NO_RECORDING',
+        size: rec?.size_bytes?.toString() || null,
+        url: rec?.status === 'READY' && rec?.object_key ? objectUrl(rec.object_key) : null,
+      };
+    });
+    return { completedClasses };
   }
 
   const classId = uuid(params.get('classId'));
