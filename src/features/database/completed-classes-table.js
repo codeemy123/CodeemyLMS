@@ -34,8 +34,21 @@ function formatTimeRange(startVal, endVal) {
   return `${fmt(s)} - ${fmt(e)}`;
 }
 
+function formatDurationText(seconds, fallbackMinutes) {
+  if (Number.isFinite(seconds) && seconds > 0) {
+    const mins = Math.round(seconds / 60);
+    if (mins < 1) return `${Math.round(seconds)} sec`;
+    return `${mins} ${mins === 1 ? 'minute' : 'minutes'}`;
+  }
+  if (fallbackMinutes) {
+    return `${fallbackMinutes} ${fallbackMinutes === 1 ? 'minute' : 'minutes'}`;
+  }
+  return '—';
+}
+
 export default function CompletedClassesTable({ rows = [], loading = false, emptyText = 'No completed classes recorded yet.' }) {
   const [activeVideo, setActiveVideo] = useState(null);
+  const [videoDurations, setVideoDurations] = useState({});
 
   return (
     <>
@@ -136,7 +149,22 @@ export default function CompletedClassesTable({ rows = [], loading = false, empt
                       )}
                     </td>
                     <td style={{ padding: '12px 14px', color: '#334155', whiteSpace: 'nowrap' }}>
-                      {row.duration_minutes ? `${row.duration_minutes} minutes` : '—'}
+                      {hasVideo && (
+                        <video
+                          preload="metadata"
+                          muted
+                          playsInline
+                          src={row.url}
+                          style={{ display: 'none' }}
+                          onLoadedMetadata={(e) => {
+                            const dur = e.currentTarget.duration;
+                            if (Number.isFinite(dur) && dur > 0) {
+                              setVideoDurations((prev) => (prev[row.id] === dur ? prev : { ...prev, [row.id]: dur }));
+                            }
+                          }}
+                        />
+                      )}
+                      {formatDurationText(videoDurations[row.id], row.duration_minutes)}
                     </td>
                     <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                       {hasVideo ? (
