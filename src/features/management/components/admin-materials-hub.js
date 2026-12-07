@@ -19,6 +19,23 @@ import { api } from '@/features/database/api';
 import { AdminRecordForm } from './admin-record-editor';
 import MaterialPreviewModal from '@/components/ui/material-preview-modal';
 
+function formatDateTimeIST(dateVal) {
+  if (!dateVal) return '—';
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return '—';
+  return (
+    d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    }) + ' IST'
+  );
+}
+
 function formatDate(dateVal) {
   if (!dateVal) return '—';
   const d = new Date(dateVal);
@@ -124,18 +141,24 @@ export default function AdminMaterialsHub() {
       });
     }
     if (tab === 'recordings') {
-      return recordings.map((rec) => {
+      return recordings.map((rec, idx) => {
         const course = rec.course_id ? courseMap.get(rec.course_id) : null;
+        const countLabel = rec.class_number ? `Class ${rec.class_number}` : `#${idx + 1}`;
+        const batchCourse = [rec.batch_name, course?.title].filter(Boolean).join(' · ');
+        const mentorBatch = [rec.mentor_name ? `Mentor: ${rec.mentor_name}` : null, batchCourse]
+          .filter(Boolean)
+          .join(' · ');
         return {
           id: rec.id,
           entity: 'recordings',
-          title: rec.title || rec.class_title || 'Live Class Recording',
+          title: `${countLabel} — ${rec.title || rec.class_title || 'Live Class Recording'}`,
           url: rec.url,
           type: 'VIDEO',
           courseCount: course ? 1 : 0,
-          courseTitle: course?.title || rec.batch_name || null,
-          date: rec.created_at,
-          meta: rec.size ? formatBytes(rec.size) : (rec.status || 'RECORDING'),
+          courseTitle: mentorBatch || course?.title || rec.batch_name || null,
+          mentorName: rec.mentor_name || null,
+          date: rec.class_start_at || rec.created_at,
+          meta: rec.size ? `${rec.status || 'READY'} · ${formatBytes(rec.size)}` : (rec.status || 'RECORDING'),
           raw: rec,
         };
       });
@@ -351,10 +374,10 @@ export default function AdminMaterialsHub() {
                     aria-label="Select all"
                   />
                 </th>
-                <th>File</th>
-                <th>Course</th>
-                <th>Date</th>
-                <th>{tab === 'recordings' ? 'Folder Size' : tab === 'lectures' ? 'Duration' : 'Type'}</th>
+                <th>{tab === 'recordings' ? 'Class & Recording' : 'File'}</th>
+                <th>{tab === 'recordings' ? 'Mentor · Batch / Course' : 'Course'}</th>
+                <th>{tab === 'recordings' ? 'Date & Time' : 'Date'}</th>
+                <th>{tab === 'recordings' ? 'Status / Size' : tab === 'lectures' ? 'Duration' : 'Type'}</th>
                 <th style={{ width: 80, textAlign: 'center' }}>Actions</th>
               </tr>
             </thead>
@@ -401,10 +424,14 @@ export default function AdminMaterialsHub() {
                     </td>
                     <td>
                       <span className="materials-course-link" title={row.courseTitle || 'Unmapped'}>
-                        {row.courseCount} Mapped Course{row.courseTitle ? ` · ${row.courseTitle}` : ''}
+                        {tab === 'recordings'
+                          ? (row.courseTitle || 'Unmapped')
+                          : `${row.courseCount} Mapped Course${row.courseTitle ? ` · ${row.courseTitle}` : ''}`}
                       </span>
                     </td>
-                    <td className="materials-date-cell">{formatDate(row.date)}</td>
+                    <td className="materials-date-cell">
+                      {tab === 'recordings' ? formatDateTimeIST(row.date) : formatDate(row.date)}
+                    </td>
                     <td className="materials-size-cell">{row.meta}</td>
                     <td style={{ textAlign: 'center', position: 'relative' }}>
                       <button

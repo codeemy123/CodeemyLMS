@@ -11,7 +11,8 @@ export default function ClassRecordings({ classId }) {
     setBusy(true);
     try {
       const query = new URLSearchParams({
-        ...(hostEmail ? { hostEmail } : {}),
+        classId,
+        ...(hostEmail.trim() ? { hostEmail: hostEmail.trim() } : {}),
         ...(next ? { cursor: next } : {}),
       });
       const data = await api('/api/zoom/meetings?' + query);
@@ -71,7 +72,7 @@ export default function ClassRecordings({ classId }) {
                 type="email"
                 value={hostEmail}
                 onChange={(e) => setHostEmail(e.target.value)}
-                placeholder="mentor@example.com"
+                placeholder="Auto-uses batch mentor email (optional)"
               />
             </label>
           )}

@@ -1,13 +1,24 @@
 import { authenticated } from '@/lib/server/auth';
-import { roleAllowed, text, ApiError } from '@/lib/server/api';
+import { roleAllowed, text, uuid, ApiError } from '@/lib/server/api';
 import { zoomApi } from '@/lib/server/zoom';
-export const GET = authenticated(async (request, _context, actor) => {
+export const GET = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN', 'MENTOR']);
   const params = new URL(request.url).searchParams;
-  const email =
+  let email =
     actor.role === 'ADMIN' && params.get('hostEmail')
       ? text(params.get('hostEmail'), 255)
-      : actor.email;
+      : '';
+  if (!email && actor.role === 'ADMIN' && params.get('classId')) {
+    const session = await db.class_sessions.findUnique({
+      where: { id: uuid(params.get('classId')) },
+      select: {
+        users: { select: { email: true } },
+        batches: { select: { users: { select: { email: true } } } },
+      },
+    });
+    email = session?.users?.email || session?.batches?.users?.email || '';
+  }
+  if (!email) email = actor.email;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new ApiError(400, 'Enter a valid Zoom host email.');
   const now = new Date(),

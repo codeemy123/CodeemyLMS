@@ -52,35 +52,77 @@ export const GET = authenticated(async (request, _context, actor, db) => {
   if (params.get('all') === '1') {
     roleAllowed(actor, ['ADMIN']);
     try {
-      const recordings = await db.zoom_recordings.findMany({
-        orderBy: { created_at: 'desc' },
-        include: {
-          zoom_class_links: {
-            select: {
-              class_id: true,
-              class_sessions: {
-                select: {
-                  id: true,
-                  title: true,
-                  batches: { select: { id: true, name: true, course_id: true } },
+      const recentSessions = await db.class_sessions.findMany({
+        where: {
+          meeting_url: { not: null },
+          start_at: { lte: new Date(), gte: new Date(Date.now() - 30 * 86400000) },
+          zoom_class_links: { none: { recordings: { some: {} } } },
+        },
+        select: { id: true, meeting_url: true, start_at: true },
+        orderBy: { start_at: 'desc' },
+        take: 10,
+      });
+      for (const recent of recentSessions) {
+        await tryAutoDiscoverSessionRecordings(db, recent);
+      }
+
+      const [recordings, allSessions] = await Promise.all([
+        db.zoom_recordings.findMany({
+          orderBy: { created_at: 'desc' },
+          include: {
+            zoom_class_links: {
+              select: {
+                class_id: true,
+                class_sessions: {
+                  select: {
+                    id: true,
+                    title: true,
+                    start_at: true,
+                    users: { select: { full_name: true, email: true } },
+                    batches: {
+                      select: {
+                        id: true,
+                        name: true,
+                        course_id: true,
+                        users: { select: { full_name: true, email: true } },
+                      },
+                    },
+                  },
                 },
               },
             },
           },
-        },
-      });
+        }),
+        db.class_sessions.findMany({
+          select: { id: true, batch_id: true, start_at: true },
+          orderBy: [{ start_at: 'asc' }, { id: 'asc' }],
+        }),
+      ]);
+      const classNumberMap = new Map();
+      const batchCounts = new Map();
+      for (const s of allSessions) {
+        const nextNum = (batchCounts.get(s.batch_id) || 0) + 1;
+        batchCounts.set(s.batch_id, nextNum);
+        classNumberMap.set(s.id, nextNum);
+      }
       if (recordings.some((r) => r.status === 'QUEUED')) {
         void triggerRecordingTransfer(db);
       }
       return {
-        recordings: recordings.map(({ object_key, size_bytes, zoom_class_links, ...r }) => ({
-          ...r,
-          size: size_bytes?.toString() || null,
-          url: r.status === 'READY' && object_key ? objectUrl(object_key) : null,
-          class_title: zoom_class_links?.class_sessions?.title || null,
-          course_id: zoom_class_links?.class_sessions?.batches?.course_id || null,
-          batch_name: zoom_class_links?.class_sessions?.batches?.name || null,
-        })),
+        recordings: recordings.map(({ object_key, size_bytes, zoom_class_links, ...r }) => {
+          const cs = zoom_class_links?.class_sessions;
+          return {
+            ...r,
+            size: size_bytes?.toString() || null,
+            url: r.status === 'READY' && object_key ? objectUrl(object_key) : null,
+            class_title: cs?.title || null,
+            class_start_at: cs?.start_at || null,
+            class_number: cs?.id ? classNumberMap.get(cs.id) || null : null,
+            mentor_name: cs?.users?.full_name || cs?.batches?.users?.full_name || null,
+            course_id: cs?.batches?.course_id || null,
+            batch_name: cs?.batches?.name || null,
+          };
+        }),
       };
     } catch (err) {
       if (err.code === 'P2021' || err.code === 'P2022') {
