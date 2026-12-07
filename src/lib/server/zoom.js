@@ -65,6 +65,9 @@ export async function zoomRequest(path, { method = 'GET', body } = {}) {
   }
   if (!response.ok) {
     const detail = typeof data?.message === 'string' ? ` ${data.message}` : '';
+    if (response.status === 401 || /does not contain scopes/i.test(detail)) {
+      cached = null;
+    }
     if (/does not contain scopes/i.test(detail) && /meeting\.write/i.test(detail))
       throw new ApiError(
         502,

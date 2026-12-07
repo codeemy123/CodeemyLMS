@@ -18,7 +18,9 @@ export default function ClassRecordings({ classId }) {
       setMeetings((old) => (next ? [...old, ...data.meetings] : data.meetings));
       setCursor(data.nextCursor);
       setMessage(
-        data.meetings.length ? '' : 'No completed cloud recordings found in the last 30 days.',
+        data.meetings.length
+          ? `Found ${data.meetings.length} recording(s). Select one from the dropdown below and click "Sync recording".`
+          : 'No completed cloud recordings found in the last 30 days.',
       );
     } catch (e) {
       setMessage(e.message);
@@ -74,7 +76,7 @@ export default function ClassRecordings({ classId }) {
             </label>
           )}
           <button type="button" disabled={busy} onClick={() => findMeetings()}>
-            Find Zoom recordings
+            {busy ? 'Finding…' : 'Find Zoom recordings'}
           </button>
           {cursor && (
             <button type="button" disabled={busy} onClick={() => findMeetings(cursor)}>
