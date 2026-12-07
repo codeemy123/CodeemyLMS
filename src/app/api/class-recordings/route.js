@@ -146,7 +146,14 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       create: { meeting_uuid: meetingUuid, class_id: session.id },
       update: {},
     });
-    await discoverRecordings(db, meetingUuid);
+    for (const file of meeting.recording_files || []) {
+      if (file.file_type !== 'MP4' || file.status !== 'completed' || typeof file.id !== 'string') continue;
+      await db.zoom_recordings.upsert({
+        where: { file_id: file.id },
+        create: { file_id: file.id, meeting_uuid: meetingUuid, status: 'QUEUED' },
+        update: {},
+      });
+    }
     await db.zoom_recordings.updateMany({
       where: { meeting_uuid: meetingUuid, status: 'WAITING_PUBLISH' },
       data: { status: 'QUEUED', updated_at: new Date() },

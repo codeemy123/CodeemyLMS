@@ -46,16 +46,22 @@ export async function zoomToken() {
   return cached.value;
 }
 export async function zoomRequest(path, { method = 'GET', body } = {}) {
-  const response = await fetch('https://api.zoom.us/v2' + path, {
-    method,
-    headers: {
-      Authorization: 'Bearer ' + (await zoomToken()),
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    redirect: 'error',
-    signal: AbortSignal.timeout(20000),
-  });
+  let response;
+  try {
+    response = await fetch('https://api.zoom.us/v2' + path, {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + (await zoomToken()),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(502, `Unable to reach Zoom API (${err?.name === 'TimeoutError' ? 'timeout' : 'network error'}). Please try again.`);
+  }
   const raw = await response.text();
   let data = null;
   try {
