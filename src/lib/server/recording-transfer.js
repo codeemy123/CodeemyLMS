@@ -124,7 +124,9 @@ export async function transferNextRecording(db) {
       }
       break;
     }
-    if (!response || !response.ok || !response.body) throw new Error('ZOOM_DOWNLOAD_FAILED');
+    if (!response || !response.ok || !response.body) {
+      throw new Error(`Zoom download failed (HTTP ${response?.status || 'no-response'}) from ${currentUrl.hostname}`);
+    }
     const leaseAttempt = job.attempts;
     const size = await multipartTransfer(key, response.body, {
       heartbeat: async () => {
@@ -179,12 +181,13 @@ export async function transferNextRecording(db) {
     console.log('Recording transfer ready:', id);
   } catch (error) {
     await r2Request('DELETE', key).catch(() => {});
-    const code = /^[A-Z_]+$/.test(error.message) ? error.message : 'TRANSFER_FAILED';
+    const detail = String(error?.message || error || 'TRANSFER_FAILED').replace(/\s+/g, ' ').trim().slice(0, 220);
+    const code = /^[A-Z0-9_]+$/.test(detail) ? detail : `TRANSFER_FAILED: ${detail}`;
     await db.zoom_recordings.updateMany({
       where: { id, status: 'PROCESSING', attempts: job.attempts },
       data: { status: 'FAILED', last_error: code, lease_until: null, updated_at: new Date() },
     });
-    console.error('Recording transfer failed:', id, code, error?.message || '');
+    console.error('Recording transfer failed:', id, code);
   }
   return true;
 }
