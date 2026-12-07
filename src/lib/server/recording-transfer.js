@@ -96,12 +96,35 @@ export async function transferNextRecording(db) {
       (url.port && url.port !== '443')
     )
       throw new Error('UNTRUSTED_DOWNLOAD_HOST');
-    const response = await fetch(url, {
-      headers: { Authorization: 'Bearer ' + (await zoomToken()) },
-      redirect: 'error',
-      signal: AbortSignal.timeout(60 * 60 * 1000),
-    });
-    if (!response.ok || !response.body) throw new Error('ZOOM_DOWNLOAD_FAILED');
+    let currentUrl = url;
+    let response;
+    const token = await zoomToken();
+    for (let hop = 0; hop < 4; hop++) {
+      const headers = currentUrl.hostname.endsWith('.zoom.us')
+        ? { Authorization: 'Bearer ' + token }
+        : {};
+      response = await fetch(currentUrl, {
+        headers,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(60 * 60 * 1000),
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location');
+        if (!location) throw new Error('ZOOM_REDIRECT_MISSING');
+        const nextUrl = new URL(location, currentUrl);
+        if (
+          nextUrl.protocol !== 'https:' ||
+          nextUrl.username ||
+          nextUrl.password ||
+          (nextUrl.port && nextUrl.port !== '443')
+        )
+          throw new Error('UNTRUSTED_DOWNLOAD_HOST');
+        currentUrl = nextUrl;
+        continue;
+      }
+      break;
+    }
+    if (!response || !response.ok || !response.body) throw new Error('ZOOM_DOWNLOAD_FAILED');
     const leaseAttempt = job.attempts;
     const size = await multipartTransfer(key, response.body, {
       heartbeat: async () => {
@@ -161,7 +184,7 @@ export async function transferNextRecording(db) {
       where: { id, status: 'PROCESSING', attempts: job.attempts },
       data: { status: 'FAILED', last_error: code, lease_until: null, updated_at: new Date() },
     });
-    console.error('Recording transfer failed:', id, code);
+    console.error('Recording transfer failed:', id, code, error?.message || '');
   }
   return true;
 }
