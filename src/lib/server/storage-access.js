@@ -41,6 +41,27 @@ export async function authorizeObject(request, key, write = false) {
       select: { id: true },
     });
     if (material) return actor;
+    const lessonMedia = await db.lessons.findFirst({
+      where: {
+        OR: [
+          { video_url: objectUrl(key) },
+          { resource_url: objectUrl(key) },
+          { video_url: { endsWith: objectUrl(key) } },
+          { resource_url: { endsWith: objectUrl(key) } },
+        ],
+        course_modules: { courses: courseScope(actor) },
+      },
+      select: { id: true },
+    });
+    if (lessonMedia) return actor;
+    const classThumb = await db.class_sessions.findFirst({
+      where: {
+        OR: [{ thumbnail_url: objectUrl(key) }, { thumbnail_url: { endsWith: objectUrl(key) } }],
+        batches: { courses: courseScope(actor) },
+      },
+      select: { id: true },
+    });
+    if (classThumb) return actor;
   }
   if (!write) {
     const announcements = await db.announcements.findMany({

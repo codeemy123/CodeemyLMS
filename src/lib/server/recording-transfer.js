@@ -165,3 +165,22 @@ export async function transferNextRecording(db) {
   }
   return true;
 }
+
+export function triggerRecordingTransfer(db) {
+  if (globalThis.__codeemyRecordingTransferPromise) {
+    return globalThis.__codeemyRecordingTransferPromise;
+  }
+  globalThis.__codeemyRecordingTransferPromise = (async () => {
+    try {
+      for (let i = 0; i < 5; i++) {
+        const processed = await transferNextRecording(db);
+        if (!processed) break;
+      }
+    } catch (error) {
+      console.error('Background recording transfer error:', error?.message || error);
+    } finally {
+      globalThis.__codeemyRecordingTransferPromise = null;
+    }
+  })();
+  return globalThis.__codeemyRecordingTransferPromise;
+}

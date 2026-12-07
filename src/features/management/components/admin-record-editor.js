@@ -117,7 +117,11 @@ export function AdminRecordForm({ entity, record, onSaved, onCancel }) {
                 maxLength={20000}
               />
             ) : field.type === 'checkbox' ? (
-              <input name={field.name} type="checkbox" defaultChecked={!!record?.[field.name]} />
+              <input
+                name={field.name}
+                type="checkbox"
+                defaultChecked={record ? !!record[field.name] : Boolean(field.default)}
+              />
             ) : (
               <input
                 aria-label={field.label}

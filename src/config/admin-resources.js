@@ -360,6 +360,7 @@ export const adminResources = {
         name: 'is_published',
         label: 'Published',
         type: 'checkbox',
+        default: true,
       },
     ],
   },

@@ -2,7 +2,51 @@ import { authenticated } from '@/lib/server/auth';
 import { jsonBody, text, uuid, roleAllowed, ApiError } from '@/lib/server/api';
 import { requireSession } from '@/lib/server/data-access';
 import { discoverRecordings, zoomApi, occurrencePath } from '@/lib/server/zoom';
+import { triggerRecordingTransfer } from '@/lib/server/recording-transfer';
 import { objectUrl } from '@/lib/server/r2';
+
+const autoSyncCheckedAt = new Map();
+
+function zoomMeetingId(value) {
+  try {
+    const url = new URL(value);
+    const pathMatch = url.pathname.match(/\/(?:j|w)\/(\d{9,15})(?:\/|$)/i);
+    return pathMatch?.[1] || url.searchParams.get('confno') || null;
+  } catch {
+    return null;
+  }
+}
+
+async function tryAutoDiscoverSessionRecordings(db, session) {
+  if (!session?.meeting_url || !session?.start_at || new Date(session.start_at) > new Date()) return;
+  const meetingId = zoomMeetingId(session.meeting_url);
+  if (!meetingId) return;
+  const lastCheck = autoSyncCheckedAt.get(session.id) || 0;
+  if (Date.now() - lastCheck < 60_000) return;
+  autoSyncCheckedAt.set(session.id, Date.now());
+  try {
+    const meeting = await zoomApi('/meetings/' + occurrencePath(meetingId) + '/recordings');
+    if (typeof meeting?.uuid !== 'string') return;
+    const hasCompletedMp4 = (meeting.recording_files || []).some(
+      (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
+    );
+    if (!hasCompletedMp4) return;
+    const existingLink = await db.zoom_class_links.findUnique({ where: { meeting_uuid: meeting.uuid } });
+    if (existingLink && existingLink.class_id !== session.id) return;
+    if (!existingLink) {
+      await db.zoom_class_links.create({
+        data: { meeting_uuid: meeting.uuid, class_id: session.id },
+      });
+    }
+    await discoverRecordings(db, meeting.uuid);
+    await db.zoom_recordings.updateMany({
+      where: { meeting_uuid: meeting.uuid, status: 'WAITING_PUBLISH' },
+      data: { status: 'QUEUED', updated_at: new Date() },
+    });
+  } catch {
+    // Zoom recording may not exist yet or Zoom credentials may be missing; ignore silently on read.
+  }
+}
 export const GET = authenticated(async (request, _context, actor, db) => {
   const params = new URL(request.url).searchParams;
   if (params.get('all') === '1') {
@@ -25,6 +69,9 @@ export const GET = authenticated(async (request, _context, actor, db) => {
           },
         },
       });
+      if (recordings.some((r) => r.status === 'QUEUED')) {
+        void triggerRecordingTransfer(db);
+      }
       return {
         recordings: recordings.map(({ object_key, size_bytes, zoom_class_links, ...r }) => ({
           ...r,
@@ -44,14 +91,31 @@ export const GET = authenticated(async (request, _context, actor, db) => {
   }
 
   const classId = uuid(params.get('classId'));
-  await requireSession(db, actor, classId);
-  const recordings = await db.zoom_recordings.findMany({
+  const session = await requireSession(db, actor, classId);
+  let recordings = await db.zoom_recordings.findMany({
     where: {
       zoom_class_links: { class_id: classId },
       ...(actor.role === 'STUDENT' ? { status: 'READY' } : {}),
     },
     orderBy: { created_at: 'asc' },
   });
+  if (recordings.length === 0) {
+    await tryAutoDiscoverSessionRecordings(db, session);
+    recordings = await db.zoom_recordings.findMany({
+      where: {
+        zoom_class_links: { class_id: classId },
+        ...(actor.role === 'STUDENT' ? { status: 'READY' } : {}),
+      },
+      orderBy: { created_at: 'asc' },
+    });
+  }
+  const hasQueued = await db.zoom_recordings.findFirst({
+    where: { zoom_class_links: { class_id: classId }, status: 'QUEUED' },
+    select: { id: true },
+  });
+  if (hasQueued) {
+    void triggerRecordingTransfer(db);
+  }
   return {
     recordings: recordings.map(({ object_key, size_bytes, ...r }) => ({
       ...r,
@@ -87,6 +151,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       where: { meeting_uuid: meetingUuid, status: 'WAITING_PUBLISH' },
       data: { status: 'QUEUED', updated_at: new Date() },
     });
+    void triggerRecordingTransfer(db);
     return { synced: true, queued: true };
   }
   if (body.action !== 'publish') throw new ApiError(400, 'Invalid recording action.');
@@ -100,5 +165,6 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     data: { status: 'QUEUED', updated_at: new Date() },
   });
   if (!changed.count) throw new ApiError(409, 'Recording is unavailable or already queued.');
+  void triggerRecordingTransfer(db);
   return { queued: true };
 });

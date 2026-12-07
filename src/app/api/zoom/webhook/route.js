@@ -1,5 +1,6 @@
 import { getPrisma } from '@/lib/prisma';
 import { verifyZoomSignature, zoomChallenge } from '@/lib/server/zoom';
+import { triggerRecordingTransfer } from '@/lib/server/recording-transfer';
 export const runtime = 'nodejs';
 
 function zoomMeetingId(value) {
@@ -98,5 +99,6 @@ export async function POST(request) {
   } catch {
     return new Response(null, { status: 503 });
   }
+  void triggerRecordingTransfer(db);
   return new Response(null, { status: 204 });
 }

@@ -104,6 +104,13 @@ export default function ClassRecordings({ classId }) {
         </details>
       )}
       <p role="status">{message}</p>
+      {rows.length === 0 && (
+        <p style={{ fontSize: 13, color: '#64748b', margin: '4px 0 0' }}>
+          {role === 'Student'
+            ? 'Recording will appear here automatically once the Zoom cloud recording finishes processing.'
+            : 'No recordings synced yet. Completed Zoom cloud recordings sync automatically, or use "Connect a completed Zoom class" above.'}
+        </p>
+      )}
       {rows.map((r) => (
         <div key={r.id}>
           <p>{r.status.replaceAll('_', ' ')}</p>
