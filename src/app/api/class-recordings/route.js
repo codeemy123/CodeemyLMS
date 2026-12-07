@@ -160,7 +160,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
             users: { select: { full_name: true } },
           },
         },
-        zoom_class_links: {
+        zoom_links: {
           include: {
             recordings: {
               where: actor.role === 'STUDENT' ? { status: 'READY' } : {},
@@ -171,7 +171,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
       },
     });
     const completedClasses = sessions.map((cs) => {
-      const rec = cs.zoom_class_links?.[0]?.recordings?.[0] || null;
+      const rec = cs.zoom_links?.[0]?.recordings?.[0] || null;
       const durationMinutes =
         cs.start_at && cs.end_at
           ? Math.max(1, Math.round((new Date(cs.end_at).getTime() - new Date(cs.start_at).getTime()) / 60000))

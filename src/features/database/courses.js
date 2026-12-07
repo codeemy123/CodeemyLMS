@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Clock, ArrowUpRight, BookOpen, ImagePlus, X, Pencil, Trash2, Users, ClipboardList, FileText } from 'lucide-react';
+import { Clock, ArrowUpRight, ArrowLeft, BookOpen, ImagePlus, X, Pencil, Trash2, Users, ClipboardList, FileText } from 'lucide-react';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { api } from './api';
 import { uploadFile } from '@/lib/uploads';
@@ -23,17 +23,20 @@ export default function DatabaseCourses() {
   const [viewing, setViewing] = useState(null);
   const [courseClasses, setCourseClasses] = useState([]);
   const [courseClassesLoading, setCourseClassesLoading] = useState(false);
+  const [courseClassesError, setCourseClassesError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function openCourseView(course) {
     setViewing(course);
     setCourseClasses([]);
+    setCourseClassesError('');
     setCourseClassesLoading(true);
     try {
       const data = await api('/api/class-recordings?courseId=' + encodeURIComponent(course.id));
       setCourseClasses(data.completedClasses || []);
-    } catch {
+    } catch (err) {
       setCourseClasses([]);
+      setCourseClassesError(err?.message || 'Unable to load completed classes.');
     } finally {
       setCourseClassesLoading(false);
     }
@@ -489,120 +492,175 @@ export default function DatabaseCourses() {
         )}
       </div>
 
-      {/* Course Full Details Modal */}
+      {/* Course Full-Screen Details View */}
       {viewing && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(15, 23, 42, 0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            width: '100vw',
+            height: '100vh',
+            background: '#f8fafc',
+            overflowY: 'auto',
             zIndex: 1000,
-            padding: 16,
           }}
-          onClick={(e) => e.target === e.currentTarget && setViewing(null)}
         >
           <div
             style={{
+              position: 'sticky',
+              top: 0,
+              zIndex: 10,
               background: '#fff',
-              borderRadius: 16,
-              width: '100%',
-              maxWidth: 880,
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.25)',
+              borderBottom: '1px solid #e2e8f0',
+              padding: '12px 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
             }}
           >
-            {viewing.thumbnail && (
-              <div style={{ width: '100%', maxHeight: 260, overflow: 'hidden' }}>
-                <img src={viewing.thumbnail} alt={viewing.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-              </div>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 14px',
+                  borderRadius: 8,
+                  border: '1px solid #cbd5e1',
+                  background: '#fff',
+                  color: '#0f172a',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                <ArrowLeft size={15} /> Back to Courses
+              </button>
+              <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {viewing.title}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setViewing(null)}
+              aria-label="Close course view"
+              style={{ background: '#f1f5f9', border: 'none', borderRadius: 8, width: 34, height: 34, cursor: 'pointer', fontSize: 16, color: '#475569', flexShrink: 0 }}
+            >
+              ✕
+            </button>
+          </div>
 
-            <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                <div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
-                    {viewing.category && (
-                      <span style={{ background: '#eef2ff', color: '#4338ca', padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
-                        {viewing.category}
-                      </span>
-                    )}
-                    <span style={{ background: '#f1f5f9', color: '#334155', padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
-                      Duration: {formatDuration(viewing)}
-                    </span>
-                    <span style={{ background: '#ecfdf5', color: '#047857', padding: '2px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
-                      {viewing.status}
-                    </span>
-                  </div>
-                  <h2 style={{ margin: 0, fontSize: 21, color: '#0f172a' }}>{viewing.title}</h2>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setViewing(null)}
-                  style={{ background: '#f1f5f9', border: 'none', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', fontSize: 16, color: '#475569' }}
-                >
-                  ✕
-                </button>
-              </div>
-
-              <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
-                {viewing.description || 'No description provided.'}
-              </div>
-
-              <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14, fontSize: 13, color: '#475569' }}>
-                <div><strong>Mentor:</strong> {viewing.users?.full_name || 'Assigned via Batch'}</div>
-                {viewing.batches?.length > 0 && (
-                  <div style={{ marginTop: 6 }}>
-                    <strong>Batches:</strong> {viewing.batches.map((b) => b.name).join(', ')}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <h3 style={{ margin: '6px 0 10px', fontSize: 16 }}>Completed Classes &amp; Recordings</h3>
-                <CompletedClassesTable
-                  rows={courseClasses}
-                  loading={courseClassesLoading}
-                  emptyText="No completed live classes recorded for this course yet."
-                />
-              </div>
-
-              {viewing.course_modules?.length > 0 && (
-                <div>
-                  <h3 style={{ margin: '6px 0 10px', fontSize: 16 }}>Course Modules &amp; Lessons</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {viewing.course_modules.map((mod) => (
-                      <div key={mod.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
-                        <strong style={{ fontSize: 14, color: '#0f172a' }}>{mod.title}</strong>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
-                          {mod.lessons.map((lesson) => (
-                            <div key={lesson.id} style={{ fontSize: 13 }}>
-                              {role === 'Student' ? (
-                                <a href={'/student/progress?lesson=' + lesson.id} style={{ color: '#4f46e5', fontWeight: 600 }}>
-                                  ▶ {lesson.title}
-                                </a>
-                              ) : (
-                                <span style={{ color: '#475569' }}>• {lesson.title}</span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 1280,
+              margin: '0 auto',
+              padding: '24px 24px 48px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 20,
+            }}
+          >
+            <div
+              style={{
+                background: '#fff',
+                borderRadius: 16,
+                border: '1px solid #e2e8f0',
+                overflow: 'hidden',
+                boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
+              }}
+            >
+              {viewing.thumbnail && (
+                <div style={{ width: '100%', maxHeight: 300, overflow: 'hidden', background: '#f1f5f9' }}>
+                  <img src={viewing.thumbnail} alt={viewing.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                 </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
-                <button type="button" className="button secondary" onClick={() => setViewing(null)}>
-                  Close
-                </button>
+              <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  {viewing.category && (
+                    <span style={{ background: '#eef2ff', color: '#4338ca', padding: '3px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+                      {viewing.category}
+                    </span>
+                  )}
+                  <span style={{ background: '#f1f5f9', color: '#334155', padding: '3px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+                    Duration: {formatDuration(viewing)}
+                  </span>
+                  <span style={{ background: '#ecfdf5', color: '#047857', padding: '3px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
+                    {viewing.status}
+                  </span>
+                </div>
+
+                <h2 style={{ margin: 0, fontSize: 24, color: '#0f172a' }}>{viewing.title}</h2>
+
+                <div style={{ fontSize: 14, color: '#334155', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
+                  {viewing.description || 'No description provided.'}
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, paddingTop: 4, fontSize: 13, color: '#475569', fontWeight: 600 }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <Users size={15} color="#0284c7" /> {viewing.studentCount ?? 0} Students
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <ClipboardList size={15} color="#0284c7" /> {viewing.quizCount ?? 0} Quiz
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <FileText size={15} color="#0284c7" /> {viewing.materialCount ?? 0} Study Material
+                  </span>
+                </div>
+
+                <div style={{ background: '#f8fafc', borderRadius: 10, padding: 14, fontSize: 13, color: '#475569', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+                  <div><strong>Mentor:</strong> {viewing.users?.full_name || 'Assigned via Batch'}</div>
+                  {viewing.batches?.length > 0 && (
+                    <div>
+                      <strong>Batches:</strong> {viewing.batches.map((b) => b.name).join(', ')}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
+
+            <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', padding: 24 }}>
+              <h3 style={{ margin: '0 0 14px', fontSize: 18, color: '#0f172a' }}>Completed Classes &amp; Recordings</h3>
+              {courseClassesError && (
+                <p style={{ margin: '0 0 12px', color: '#dc2626', fontSize: 13 }}>{courseClassesError}</p>
+              )}
+              <CompletedClassesTable
+                rows={courseClasses}
+                loading={courseClassesLoading}
+                emptyText="No completed live classes recorded for this course yet."
+              />
+            </div>
+
+            {viewing.course_modules?.length > 0 && (
+              <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e2e8f0', padding: 24 }}>
+                <h3 style={{ margin: '0 0 14px', fontSize: 18, color: '#0f172a' }}>Course Modules &amp; Lessons</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {viewing.course_modules.map((mod) => (
+                    <div key={mod.id} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+                      <strong style={{ fontSize: 14, color: '#0f172a' }}>{mod.title}</strong>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
+                        {mod.lessons.map((lesson) => (
+                          <div key={lesson.id} style={{ fontSize: 13 }}>
+                            {role === 'Student' ? (
+                              <a href={'/student/progress?lesson=' + lesson.id} style={{ color: '#4f46e5', fontWeight: 600 }}>
+                                ▶ {lesson.title}
+                              </a>
+                            ) : (
+                              <span style={{ color: '#475569' }}>• {lesson.title}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
