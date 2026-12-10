@@ -7,7 +7,7 @@ function enabled(value, defaultValue = true) {
   return !['0', 'false', 'no', 'off'].includes(String(value).trim().toLowerCase());
 }
 
-const DEFAULT_ADMIN_EMAILS = ['info.codeemy@gmail.com'];
+const DEFAULT_ADMIN_EMAILS = ['info.codeemy@gmail.com', 'support@codeemy.in'];
 
 /**
  * Returns the server-managed allowlist. This must never be exposed through a
@@ -39,7 +39,8 @@ export function adminIdentityIssue(token, actor, environment = process.env) {
   const accountEmail = normalizeEmail(actor?.email);
   const verifiedEmail = normalizeEmail(token?.email);
 
-  if (!isConfiguredAdminEmail(accountEmail, environment))
+  const isProvisionedAdmin = actor?.role === 'ADMIN' && actor?.status === 'ACTIVE' && Boolean(actor?.id);
+  if (!isConfiguredAdminEmail(accountEmail, environment) && !isProvisionedAdmin)
     return 'This administrator account is not authorized by server configuration.';
 
   if (!verifiedEmail || verifiedEmail !== accountEmail)
