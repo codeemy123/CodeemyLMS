@@ -1,6 +1,7 @@
 import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { ALL_VALID_LEAVE_ROLES, ADMIN_ONLY_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
+import { provisionFirebaseAccount, validateAdminPassword } from '@/lib/server/firebase-accounts';
 export const runtime = 'nodejs';
 
 const VALID_ROLES = ALL_VALID_LEAVE_ROLES;
@@ -40,6 +41,7 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
   const department = typeof body.department === 'string' ? body.department.trim() : null;
   const teamName = typeof body.teamName === 'string' ? body.teamName.trim() : (typeof body.phone === 'string' ? body.phone.trim() : 'None');
   const teamLeaderId = body.teamLeaderId || null;
+  const password = validateAdminPassword(body.password);
 
   if (!email || !email.includes('@')) throw new ApiError(400, 'Valid email is required.');
   if (!fullName) throw new ApiError(400, 'Full name is required.');
@@ -55,9 +57,13 @@ export const POST = leaveAdminAuthenticated(async (request, _ctx, actor, db) => 
   });
   if (existing) throw new ApiError(409, 'An employee with this email already exists.');
 
+  const firebaseUid = password
+    ? await provisionFirebaseAccount(email, { password, displayName: fullName })
+    : 'pending:' + email;
+
   const employee = await db.employees.create({
     data: {
-      firebase_uid: 'pending:' + email,
+      firebase_uid: firebaseUid,
       email,
       full_name: fullName,
       emp_role: empRole,

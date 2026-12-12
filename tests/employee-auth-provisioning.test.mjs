@@ -29,16 +29,17 @@ test('leave session route returns exact messages and accepts verified Google Sig
   assert.ok(src.includes('department: actor.department'));
 });
 
-test('leave login page uses Google Sign-In only without invitation or password flows', () => {
+test('leave login page supports Admin-provisioned email/password and Google Sign-In without self-signup or password reset flows', () => {
   const src = read('src/app/leave/login/page.js');
   const helperSrc = read('src/features/auth/google-browser.js');
+  assert.ok(src.includes('signInWithEmailAndPassword'));
   assert.ok(src.includes('startGoogleAuth'));
   assert.ok(src.includes('readGoogleRedirectResult'));
   assert.ok(helperSrc.includes('GoogleAuthProvider'));
   assert.ok(helperSrc.includes('signInWithPopup'));
   assert.ok(helperSrc.includes('signInWithRedirect'));
   assert.ok(src.includes('Your account is inactive. Please contact your admin team.'));
-  assert.ok(!src.includes('signInWithEmailAndPassword'));
+  assert.ok(!src.includes('createUserWithEmailAndPassword'));
   assert.ok(!src.includes('sendPasswordResetEmail'));
   assert.ok(!src.includes('/api/leave/activate'));
 });

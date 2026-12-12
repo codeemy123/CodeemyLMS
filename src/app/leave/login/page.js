@@ -3,10 +3,12 @@ import { useState, useEffect } from 'react';
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
+  signInWithEmailAndPassword,
   signOut,
   setPersistence,
   browserSessionPersistence,
 } from 'firebase/auth';
+import { Mail, LockKeyhole, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { getLeaveRoleDashboard } from '@/lib/leave-roles';
 import {
   startGoogleAuth,
@@ -45,12 +47,21 @@ function friendlyAuthError(err) {
       return 'Too many attempts. Please wait a moment and try again.';
     case 'auth/user-disabled':
       return 'Your account is inactive. Please contact your admin team.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Invalid email or password. Ask your Admin if you need your password reset.';
+    case 'auth/invalid-email':
+      return 'Enter a valid email address.';
     default:
       return err?.message || 'Sign-in failed. Please try again.';
   }
 }
 
 export default function LeaveLoginPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -86,6 +97,24 @@ export default function LeaveLoginPage() {
     })();
     return () => { active = false; };
   }, []);
+
+  async function loginWithPassword(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    let auth;
+    try {
+      auth = await leaveClientAuth();
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      const idToken = await cred.user.getIdToken(true);
+      await exchangeToken(idToken);
+    } catch (err) {
+      setError(friendlyAuthError(err));
+      setBusy(false);
+    } finally {
+      if (auth) await signOut(auth).catch(() => {});
+    }
+  }
 
   async function loginWithGoogle() {
     setBusy(true);
@@ -133,6 +162,71 @@ export default function LeaveLoginPage() {
           <p>Leave, Permission/OD &amp; Attendance</p>
         </div>
 
+        <form onSubmit={loginWithPassword} className="leave-form" style={{ marginBottom: 14 }}>
+          <label className="leave-field">
+            <span>Email address</span>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Mail size={16} style={{ position: 'absolute', left: 12, color: '#64748b', pointerEvents: 'none' }} />
+              <input
+                type="email"
+                required
+                autoComplete="username"
+                placeholder="you@codeemy.in"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                style={{ paddingLeft: 36, width: '100%' }}
+              />
+            </div>
+          </label>
+          <label className="leave-field">
+            <span>Password</span>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <LockKeyhole size={16} style={{ position: 'absolute', left: 12, color: '#64748b', pointerEvents: 'none' }} />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete="current-password"
+                placeholder="Enter password from Admin"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                style={{ paddingLeft: 36, paddingRight: 38, width: '100%' }}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(v => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  background: 'none',
+                  border: 'none',
+                  color: '#64748b',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  padding: 4,
+                }}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </label>
+          <button
+            type="submit"
+            className="leave-btn primary"
+            disabled={busy}
+            style={{ width: '100%', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 16px' }}
+          >
+            {busy ? 'Signing in…' : 'Sign in'}
+            <ArrowRight size={16} />
+          </button>
+        </form>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '10px 0 14px', color: '#94a3b8', fontSize: 12 }}>
+          <span style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+          <span>or sign in with Google</span>
+          <span style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+        </div>
+
         <button className="leave-google-btn" onClick={loginWithGoogle} disabled={busy}>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.39-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-2 3.02v2.51h3.24c1.9-1.75 2.98-4.33 2.98-7.36Z" />
@@ -150,8 +244,8 @@ export default function LeaveLoginPage() {
         )}
 
         <p className="leave-auth-note">
-          Sign in with your Google account registered by the Admin team. You will be routed
-          automatically to your assigned dashboard.
+          Sign in with the email and password provided by the Admin team, or your registered Google
+          account.
         </p>
       </div>
     </section>

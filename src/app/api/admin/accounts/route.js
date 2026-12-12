@@ -1,6 +1,6 @@
-import { randomBytes } from 'node:crypto';
 import { authenticated } from '@/lib/server/auth';
 import { firebaseAuth } from '@/lib/server/firebase';
+import { provisionFirebaseAccount, validateAdminPassword } from '@/lib/server/firebase-accounts';
 import { roleAllowed, jsonBody, text, choice, uuid, ApiError } from '@/lib/server/api';
 import { ensureAcademicIdentity } from '@/lib/server/academic-identity';
 export const runtime = 'nodejs';
@@ -19,11 +19,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     const phone = body.phone ? text(body.phone, 25, false) : null;
     const gender = body.gender ? text(body.gender, 20, false) : null;
     const role = choice(body.role || 'STUDENT', ['ADMIN', 'MENTOR', 'STUDENT']);
-    const rawPassword = typeof body.password === 'string' ? body.password.trim() : '';
-    if (rawPassword && (rawPassword.length < 6 || rawPassword.length > 128)) {
-      throw new ApiError(400, 'Password must be between 6 and 128 characters.');
-    }
-    const password = rawPassword || randomBytes(24).toString('base64url');
+    const password = validateAdminPassword(body.password);
     const batchId = body.batchId ? uuid(body.batchId) : null;
     const expertise = body.expertise ? text(body.expertise, 200, false) : null;
     const college = body.college ? text(body.college, 200, false) : null;
@@ -36,30 +32,12 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       throw new ApiError(409, 'An account with this email already exists.');
     }
 
-    const auth = firebaseAuth();
-      let fbUser;
-      try {
-        fbUser = await auth.getUserByEmail(email);
-        const updatePayload = { displayName: fullName, disabled: false };
-        if (rawPassword) updatePayload.password = rawPassword;
-        fbUser = await auth.updateUser(fbUser.uid, updatePayload);
-      } catch (err) {
-        if (err?.code === 'auth/user-not-found') {
-          fbUser = await auth.createUser({
-            email,
-            password,
-            displayName: fullName,
-            emailVerified: true,
-          });
-        } else {
-          throw new ApiError(400, err?.message || 'Could not provision Firebase authentication account.');
-        }
-      }
+    const firebaseUid = await provisionFirebaseAccount(email, { password, displayName: fullName });
 
     const user = await db.$transaction(async (tx) => {
       const created = await tx.users.create({
         data: {
-          firebase_uid: fbUser.uid,
+          firebase_uid: firebaseUid,
           email,
           full_name: fullName,
           phone,
@@ -173,7 +151,8 @@ export const PATCH = authenticated(async (request, _context, actor, db) => {
     select: { id: true, role: true, email: true, full_name: true, status: true, firebase_uid: true },
   });
   if (!target) throw new ApiError(404, 'User not found.');
-  if (!['MENTOR', 'STUDENT'].includes(target.role)) {
+  const password = validateAdminPassword(body.password);
+  if (!['MENTOR', 'STUDENT'].includes(target.role) && !password) {
     throw new ApiError(403, 'Only Mentor and Student accounts can be updated here.');
   }
 
@@ -224,7 +203,19 @@ export const PATCH = authenticated(async (request, _context, actor, db) => {
     return u;
   });
 
-  if (target.firebase_uid && !target.firebase_uid.startsWith('pending:')) {
+  if (password) {
+    const nextEmail = data.email || target.email;
+    const nextName = data.full_name || target.full_name;
+    const nextDisabled = (data.status || target.status) === 'INACTIVE';
+    const uid = await provisionFirebaseAccount(nextEmail, {
+      password,
+      displayName: nextName,
+      disabled: nextDisabled,
+    });
+    if (uid && uid !== target.firebase_uid) {
+      await db.users.update({ where: { id: userId }, data: { firebase_uid: uid } });
+    }
+  } else if (target.firebase_uid && !target.firebase_uid.startsWith('pending:')) {
     try {
       const fbUpdate = {};
       if (data.status !== undefined) fbUpdate.disabled = data.status === 'INACTIVE';

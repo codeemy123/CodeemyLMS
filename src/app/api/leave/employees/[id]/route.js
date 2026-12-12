@@ -1,6 +1,7 @@
 import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
 import { ALL_VALID_LEAVE_ROLES, ADMIN_ONLY_ROLES, HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
+import { provisionFirebaseAccount, validateAdminPassword } from '@/lib/server/firebase-accounts';
 export const runtime = 'nodejs';
 
 const VALID_ROLES = ALL_VALID_LEAVE_ROLES;
@@ -21,6 +22,7 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
     throw new ApiError(403, 'Only Management or Admin can modify Manager accounts.');
 
   const body = await jsonBody(request);
+  const password = validateAdminPassword(body.password);
   const data = {};
 
   if (body.empRole !== undefined) {
@@ -59,6 +61,17 @@ export const PATCH = leaveAdminAuthenticated(async (request, { params }, actor, 
       }
       data.email = newEmail;
     }
+  }
+
+  if (password) {
+    const nextEmail = data.email || target.email;
+    const nextName = data.full_name || target.full_name;
+    const nextDisabled = (data.status || target.status) === 'INACTIVE';
+    data.firebase_uid = await provisionFirebaseAccount(nextEmail, {
+      password,
+      displayName: nextName,
+      disabled: nextDisabled,
+    });
   }
 
   const employee = await db.employees.update({

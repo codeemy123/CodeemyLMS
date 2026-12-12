@@ -49,6 +49,7 @@ export default function EmployeesManager() {
   const [empForm, setEmpForm] = useState({
     fullName: '',
     email: '',
+    password: '',
     empRole: 'TRAINING_INTERN',
     department: '',
     teamName: 'None',
@@ -58,6 +59,7 @@ export default function EmployeesManager() {
     id: '',
     fullName: '',
     email: '',
+    password: '',
     empRole: '',
     department: '',
     teamName: 'None',
@@ -129,10 +131,11 @@ export default function EmployeesManager() {
         return;
       }
       setAddingEmp(false);
-      setNotice(`Added employee "${data.employee?.full_name || empForm.fullName}". Google Sign-in enabled.`);
+      setNotice(`Added employee "${data.employee?.full_name || empForm.fullName}". Email & Password sign-in enabled.`);
       setEmpForm({
         fullName: '',
         email: '',
+        password: '',
         empRole: 'TRAINING_INTERN',
         department: '',
         teamName: 'None',
@@ -173,6 +176,7 @@ export default function EmployeesManager() {
       id: emp.id,
       fullName: emp.full_name || '',
       email: emp.email || '',
+      password: '',
       empRole: emp.emp_role || 'EMPLOYEE',
       department: emp.department || '',
       teamName: emp.team_name || emp.phone || 'None',
@@ -186,6 +190,7 @@ export default function EmployeesManager() {
     const ok = await updateEmployee(editForm.id, {
       fullName: editForm.fullName,
       email: editForm.email,
+      ...(editForm.password?.trim() ? { password: editForm.password.trim() } : {}),
       empRole: editForm.empRole,
       department: editForm.department,
       teamName: editForm.teamName,
@@ -1029,6 +1034,18 @@ export default function EmployeesManager() {
                   placeholder="ravi@gmail.com"
                 />
               </label>
+              <label className="leave-field">
+                <span>Login Password</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  maxLength={128}
+                  value={empForm.password}
+                  onChange={e => setEmpForm(f => ({ ...f, password: e.target.value }))}
+                  placeholder="Min 6 characters"
+                />
+              </label>
               <div className="leave-field-row">
                 <label className="leave-field">
                   <span>Role</span>
@@ -1104,6 +1121,17 @@ export default function EmployeesManager() {
                   required
                   value={editForm.email}
                   onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))}
+                />
+              </label>
+              <label className="leave-field">
+                <span>New Password (optional)</span>
+                <input
+                  type="password"
+                  minLength={6}
+                  maxLength={128}
+                  value={editForm.password}
+                  onChange={e => setEditForm(f => ({ ...f, password: e.target.value }))}
+                  placeholder="Leave blank to keep existing"
                 />
               </label>
               <div className="leave-field-row">

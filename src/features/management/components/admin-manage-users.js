@@ -44,13 +44,14 @@ export default function AdminManageUsers() {
   const [pageSize, setPageSize] = useState(5);
   const [actionMenuId, setActionMenuId] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
-  const [editForm, setEditForm] = useState({ full_name: '', phone: '', status: 'ACTIVE' });
+  const [editForm, setEditForm] = useState({ full_name: '', phone: '', status: 'ACTIVE', password: '' });
   const [creatingRole, setCreatingRole] = useState(null); // 'ADMIN' | 'MENTOR' | 'STUDENT' | null
   const [createForm, setCreateForm] = useState({
     fullName: '',
     gender: '',
     email: '',
     phone: '',
+    password: '',
     role: 'STUDENT',
   });
   const [mappingUser, setMappingUser] = useState(null);
@@ -184,12 +185,19 @@ export default function AdminManageUsers() {
     setMessage('');
     setStatusNote('');
     try {
+      const { password: newPassword, ...recordPatch } = editForm;
       await api(`/api/admin/records/people/${editingUser.id}`, {
         method: 'PATCH',
-        body: JSON.stringify(editForm),
+        body: JSON.stringify(recordPatch),
       });
+      if (newPassword && newPassword.trim()) {
+        await api('/api/admin/accounts', {
+          method: 'PATCH',
+          body: JSON.stringify({ userId: editingUser.id, password: newPassword.trim() }),
+        });
+      }
       setEditingUser(null);
-      setStatusNote('User updated successfully.');
+      setStatusNote(newPassword?.trim() ? 'User and password updated successfully.' : 'User updated successfully.');
       await loadUsers();
     } catch (err) {
       setMessage(err.message || 'Could not save user.');
@@ -219,12 +227,13 @@ export default function AdminManageUsers() {
           gender: createForm.gender,
           email: createForm.email,
           phone: cleanPhone,
+          password: createForm.password,
         }),
       });
       const label = targetRole === 'ADMIN' ? 'Admin' : targetRole === 'MENTOR' ? 'Teacher' : 'Student';
       setCreatingRole(null);
-      setCreateForm({ fullName: '', gender: '', email: '', phone: '', role: activeTab });
-      setStatusNote(`${label} added! They can now sign in using their email (${createForm.email}).`);
+      setCreateForm({ fullName: '', gender: '', email: '', phone: '', password: '', role: activeTab });
+      setStatusNote(`${label} added! They can now sign in with ${createForm.email} and the password you set.`);
       await loadUsers();
     } catch (err) {
       setMessage(err.message || 'Could not create user.');
@@ -276,7 +285,7 @@ export default function AdminManageUsers() {
               setEditingUser(null);
               setMappingUser(null);
               setCreatingRole(activeTab);
-              setCreateForm({ fullName: '', gender: '', email: '', phone: '', role: activeTab });
+              setCreateForm({ fullName: '', gender: '', email: '', phone: '', password: '', role: activeTab });
             }}
           >
             <Plus size={15} />
@@ -413,6 +422,18 @@ export default function AdminManageUsers() {
                 </select>
               </label>
             </div>
+            <label className="users-create-field">
+              <span>Password<em className="users-required">*</em> <small style={{ color: '#64748b', fontWeight: 400 }}>(User will sign in with this email &amp; password)</small></span>
+              <input
+                type="password"
+                minLength={6}
+                maxLength={128}
+                value={createForm.password}
+                onChange={(e) => setCreateForm((f) => ({ ...f, password: e.target.value }))}
+                placeholder="Min 6 characters"
+                required
+              />
+            </label>
             <div className="users-edit-actions">
               <button type="button" className="btn secondary" onClick={() => setCreatingRole(null)}>
                 Cancel
@@ -454,6 +475,17 @@ export default function AdminManageUsers() {
                   <option value="INACTIVE">INACTIVE (Disable)</option>
                   <option value="SUSPENDED">SUSPENDED (Disable)</option>
                 </select>
+              </label>
+              <label>
+                New Password (optional)
+                <input
+                  type="password"
+                  minLength={6}
+                  maxLength={128}
+                  value={editForm.password}
+                  onChange={(e) => setEditForm((f) => ({ ...f, password: e.target.value }))}
+                  placeholder="Leave blank to keep existing"
+                />
               </label>
             </div>
             <div className="users-edit-actions">
@@ -683,6 +715,7 @@ export default function AdminManageUsers() {
                                   full_name: u.full_name || '',
                                   phone: u.phone || '',
                                   status: u.status || 'ACTIVE',
+                                  password: '',
                                 });
                               }}
                             >
