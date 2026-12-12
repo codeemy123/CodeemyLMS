@@ -1,5 +1,5 @@
-import RecordList from '@/features/management/components/record-list';
+import CertificateStudio from '@/features/certificates/certificate-studio';
 
 export default function StudentCertificatesPage() {
-  return <RecordList />;
+  return <CertificateStudio mode="STUDENT" />;
 }

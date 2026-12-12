@@ -1,4 +1,5 @@
-import AdminCollection from '@/features/management/components/admin-collection';
-export default function Page() {
-  return <AdminCollection entity="certificates" />;
+import CertificateStudio from '@/features/certificates/certificate-studio';
+
+export default function AdminCertificatesPage() {
+  return <CertificateStudio mode="ADMIN" />;
 }

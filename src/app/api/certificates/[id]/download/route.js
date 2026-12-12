@@ -10,17 +10,24 @@ export const GET = authenticated(async (_request, context, actor, db) => {
     include: { courses: true, users: true },
   });
   if (!certificate) throw new ApiError(404, 'Certificate not found.');
-  const event = await db.audit_logs.findFirst({
-    where: { entity_type: 'certificate_history', entity_id: certificate.id },
-    orderBy: { created_at: 'desc' },
-  });
+  const [event, metaEvent] = await Promise.all([
+    db.audit_logs.findFirst({
+      where: { entity_type: 'certificate_history', entity_id: certificate.id },
+      orderBy: { created_at: 'desc' },
+    }),
+    db.audit_logs.findFirst({
+      where: { entity_type: 'certificate_meta', entity_id: certificate.id },
+      orderBy: { created_at: 'desc' },
+    }),
+  ]);
   if (event?.action === 'CERTIFICATE_REVOKED')
     throw new ApiError(410, 'This certificate was revoked.');
+  const meta = metaEvent?.details || {};
   const pdf = certificatePdf({
-    name: certificate.users.full_name,
-    course: certificate.courses.title,
+    name: meta.studentName || certificate.users.full_name,
+    course: meta.domainTitle || certificate.courses.title,
     number: certificate.certificate_number,
-    date: certificate.issued_at?.toISOString().slice(0, 10) || '',
+    date: meta.issuedDateText || certificate.issued_at?.toISOString().slice(0, 10) || '',
     status: 'Issued',
     production: true,
   });
