@@ -92,6 +92,35 @@ export function occurrencePath(value) {
     ? encodeURIComponent(encodeURIComponent(value))
     : encodeURIComponent(value);
 }
+export function extractZoomMeetingId(meetingUrl) {
+  try {
+    const url = new URL(meetingUrl);
+    const pathMatch = url.pathname.match(/\/(?:j|w)\/(\d{9,15})(?:\/|$)/i);
+    return pathMatch?.[1] || url.searchParams.get('confno') || null;
+  } catch {
+    return null;
+  }
+}
+export async function endZoomMeeting(meetingId) {
+  const cleanId = String(meetingId || '').trim();
+  if (!/^\d{9,15}$/.test(cleanId)) {
+    throw new ApiError(400, 'Invalid Zoom meeting ID.');
+  }
+  try {
+    await zoomRequest(`/meetings/${encodeURIComponent(cleanId)}/status`, {
+      method: 'PUT',
+      body: { action: 'end' },
+    });
+    return { ended: true, alreadyEnded: false };
+  } catch (err) {
+    const msg = String(err?.message || '');
+    // Zoom returns 404 / "Meeting does not exist" or "not started" / "already ended" when no live occurrence is active.
+    if (/does not exist|already ended|not started|not found|3001/i.test(msg)) {
+      return { ended: true, alreadyEnded: true };
+    }
+    throw err;
+  }
+}
 export async function discoverRecordings(db, meetingUuid) {
   const meeting = await zoomApi('/meetings/' + occurrencePath(meetingUuid) + '/recordings');
   if (meeting.uuid !== meetingUuid)

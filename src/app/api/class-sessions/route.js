@@ -2,15 +2,39 @@ import { jsonBody, text, uuid, roleAllowed, ApiError } from '@/lib/server/api';
 import { authenticated } from '@/lib/server/auth';
 import { sessionScope } from '@/lib/server/data-access';
 import { zoomRequest } from '@/lib/server/zoom';
+import { maybeSweepExpiredZoomClasses } from '@/lib/server/class-auto-end';
 import { sendClassInvitationEmails } from '@/lib/server/class-invitations';
 export const runtime = 'nodejs';
 export const GET = authenticated(async (_request, _context, actor, db) => {
   try {
+    await maybeSweepExpiredZoomClasses(db);
+    const sessions = await db.class_sessions.findMany({
+      where: sessionScope(actor),
+      orderBy: { start_at: 'desc' },
+      include: { batches: { select: { id: true, name: true, course_id: true } } },
+    });
+    const ids = sessions.map((s) => s.id);
+    const autoEndLogs = ids.length
+      ? await db.audit_logs.findMany({
+          where: {
+            entity_type: 'class_auto_end',
+            action: 'ZOOM_MEETING_ENDED',
+            entity_id: { in: ids },
+          },
+          select: { entity_id: true },
+        })
+      : [];
+    const autoEndedIds = new Set(autoEndLogs.map((l) => l.entity_id));
+    const nowMs = Date.now();
     return {
-      sessions: await db.class_sessions.findMany({
-        where: sessionScope(actor),
-        orderBy: { start_at: 'desc' },
-        include: { batches: { select: { id: true, name: true, course_id: true } } },
+      sessions: sessions.map((s) => {
+        const endedBySchedule = Boolean(s.end_at && new Date(s.end_at).getTime() <= nowMs);
+        const autoEnded = autoEndedIds.has(s.id);
+        return {
+          ...s,
+          auto_ended: autoEnded,
+          is_completed: endedBySchedule || autoEnded,
+        };
       }),
     };
   } catch (err) {

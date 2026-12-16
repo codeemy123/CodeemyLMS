@@ -38,6 +38,12 @@ export default function DatabaseClasses({ mode = 'class' }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('success');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
   const [showForm, setShowForm] = useState(!isLive);
   const [monthCursor, setMonthCursor] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState('');
@@ -120,8 +126,12 @@ export default function DatabaseClasses({ mode = 'class' }) {
     setMessage('');
     try {
       if (isLive) {
-        const start = new Date(`${data.startDate}T${data.startTime}`);
-        const end = new Date(`${data.endDate}T${data.endTime}`);
+        const toIstIso = (dateStr, timeStr) => {
+          const normalizedTime = timeStr && timeStr.length === 5 ? `${timeStr}:00` : timeStr;
+          return `${dateStr}T${normalizedTime}+05:30`;
+        };
+        const start = new Date(toIstIso(data.startDate, data.startTime));
+        const end = new Date(toIstIso(data.endDate, data.endTime));
         if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start)
           throw new Error('Choose a valid end time after the class start time.');
         data.startAt = start.toISOString();
@@ -280,22 +290,53 @@ export default function DatabaseClasses({ mode = 'class' }) {
 
       <div className="class-list-heading"><h3>Scheduled {sessionLabelPlural}</h3><span>{visibleSessions.length} sessions</span></div>
       {loading && <p role="status">Loading {sessionLabelPlural}…</p>}
-      {visibleSessions.map((session) => (
+      {visibleSessions.map((session) => {
+        const isCompleted = Boolean(
+          session.is_completed || (session.end_at && new Date(session.end_at).getTime() <= nowMs),
+        );
+        return (
         <article className="class-session-card live-session-card" key={session.id}>
           {session.thumbnail_url && <img className="class-session-thumbnail" src={session.thumbnail_url} alt="" />}
           <div className="class-session-content">
             <div className="class-session-title-row">
-              <h3>{session.title}</h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>{session.title}</h3>
+                {isCompleted && (
+                  <span
+                    style={{
+                      padding: '2px 10px',
+                      borderRadius: 999,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      background: '#dcfce7',
+                      color: '#15803d',
+                    }}
+                  >
+                    Completed
+                  </span>
+                )}
+              </div>
               <AdminRecordActions entity="classes" record={session} onSaved={refreshSessions} />
             </div>
-            <p>{session.batches.name} · {new Date(session.start_at).toLocaleString('en-IN', { timeZone: IST })} IST</p>
+            <p>
+              {session.batches.name} · {new Date(session.start_at).toLocaleString('en-IN', { timeZone: IST })} IST
+              {session.end_at ? ` – ${new Date(session.end_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: IST })} IST` : ''}
+            </p>
             {session.description && <p className="class-session-description">{session.description}</p>}
             {!!session.tags?.length && <div className="class-session-tags">{session.tags.map((tag) => <span key={tag}>#{tag}</span>)}</div>}
-            {session.meeting_url?.startsWith('https://') && <a className="btn secondary" href={session.meeting_url} target="_blank" rel="noreferrer"><Video size={17} /> Join class</a>}
+            {session.meeting_url?.startsWith('https://') &&
+              (isCompleted ? (
+                <button type="button" className="btn secondary" disabled aria-disabled="true" style={{ opacity: 0.65, cursor: 'not-allowed' }}>
+                  <Video size={17} /> Class completed
+                </button>
+              ) : (
+                <a className="btn secondary" href={session.meeting_url} target="_blank" rel="noreferrer"><Video size={17} /> Join class</a>
+              ))}
             <ClassRecordings classId={session.id} />
           </div>
         </article>
-      ))}
+        );
+      })}
       {!loading && !visibleSessions.length && <div className="class-empty"><CalendarDays size={32} /><h3>No {sessionLabelPlural} scheduled yet</h3><p>{role === 'Admin' ? `Your sessions will appear here after you schedule a ${sessionLabel}.` : 'Your academy will share upcoming sessions here.'}</p></div>}
     </section>
   );
