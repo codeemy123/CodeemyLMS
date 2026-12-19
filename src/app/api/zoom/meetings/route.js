@@ -1,6 +1,9 @@
 import { authenticated } from '@/lib/server/auth';
 import { roleAllowed, text, uuid, ApiError } from '@/lib/server/api';
+import { requireSession } from '@/lib/server/data-access';
 import { zoomApi } from '@/lib/server/zoom';
+import { allowedZoomProHosts } from '@/lib/server/zoom-pro-pool';
+
 export const GET = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN', 'MENTOR']);
   const params = new URL(request.url).searchParams;
@@ -8,19 +11,26 @@ export const GET = authenticated(async (request, _context, actor, db) => {
     actor.role === 'ADMIN' && params.get('hostEmail')
       ? text(params.get('hostEmail'), 255)
       : '';
-  if (!email && actor.role === 'ADMIN' && params.get('classId')) {
-    const session = await db.class_sessions.findUnique({
-      where: { id: uuid(params.get('classId')) },
-      select: {
-        users: { select: { email: true } },
-        batches: { select: { users: { select: { email: true } } } },
-      },
+
+  if (!email && params.get('classId')) {
+    const classId = uuid(params.get('classId'));
+    await requireSession(db, actor, classId);
+    const hostLog = await db.audit_logs.findFirst({
+      where: { entity_type: 'class_zoom_host', entity_id: classId },
+      orderBy: { created_at: 'desc' },
+      select: { details: true },
     });
-    email = session?.users?.email || session?.batches?.users?.email || '';
+    if (hostLog?.details?.hostEmail) {
+      email = String(hostLog.details.hostEmail).trim().toLowerCase();
+    } else {
+      email = allowedZoomProHosts()[0] || '';
+    }
   }
-  if (!email) email = actor.email;
+
+  if (!email) email = allowedZoomProHosts()[0] || actor.email;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new ApiError(400, 'Enter a valid Zoom host email.');
+
   const now = new Date(),
     from = new Date(now.getTime() - 29 * 86400000);
   const query = new URLSearchParams({
@@ -31,6 +41,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
   if (params.get('cursor')) query.set('next_page_token', text(params.get('cursor'), 2000));
   const result = await zoomApi('/users/' + encodeURIComponent(email) + '/recordings?' + query);
   return {
+    hostEmail: email,
     meetings: (result.meetings || [])
       .filter((m) =>
         m.recording_files?.some((f) => f.file_type === 'MP4' && f.status === 'completed'),

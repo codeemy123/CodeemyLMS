@@ -1,7 +1,8 @@
 import { jsonBody, text, uuid, roleAllowed, ApiError } from '@/lib/server/api';
 import { authenticated } from '@/lib/server/auth';
 import { sessionScope } from '@/lib/server/data-access';
-import { zoomRequest } from '@/lib/server/zoom';
+import { zoomRequest, extractZoomMeetingId } from '@/lib/server/zoom';
+import { allocateZoomProHost } from '@/lib/server/zoom-pro-pool';
 import { maybeSweepExpiredZoomClasses } from '@/lib/server/class-auto-end';
 import { sendClassInvitationEmails } from '@/lib/server/class-invitations';
 export const runtime = 'nodejs';
@@ -28,12 +29,14 @@ export const GET = authenticated(async (_request, _context, actor, db) => {
     const nowMs = Date.now();
     return {
       sessions: sessions.map((s) => {
+        const hasZoom = Boolean(extractZoomMeetingId(s.meeting_url));
         const endedBySchedule = Boolean(s.end_at && new Date(s.end_at).getTime() <= nowMs);
         const autoEnded = autoEndedIds.has(s.id);
         return {
           ...s,
           auto_ended: autoEnded,
-          is_completed: endedBySchedule || autoEnded,
+          ending_pending: Boolean(hasZoom && endedBySchedule && !autoEnded),
+          is_completed: hasZoom ? autoEnded : endedBySchedule,
         };
       }),
     };
@@ -93,16 +96,16 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     : [];
   let meetingUrl = null;
   let meetingUuid = null;
+  let allocatedHost = null;
   const createZoom = body.createZoom === true || body.createZoom === 'true' || body.createZoom === 'on';
   if (createZoom) {
-    const hostEmail = String(body.hostEmail || batch.users?.email || '')
-      .trim()
-      .toLowerCase();
-    if (!hostEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hostEmail))
-      throw new ApiError(
-        400,
-        'Enter a licensed Zoom host email, or assign a mentor with an academy email to this batch.',
-      );
+    allocatedHost = await allocateZoomProHost({
+      db,
+      start,
+      end,
+      requestedHostEmail: body.hostEmail || '',
+    });
+    const hostEmail = allocatedHost.hostEmail;
     let meeting;
     try {
       meeting = await zoomRequest(`/users/${encodeURIComponent(hostEmail)}/meetings`, {
@@ -126,7 +129,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       });
     } catch (error) {
       if (error instanceof ApiError && /user does not exist/i.test(error.message))
-        throw new ApiError(400, `The Zoom host ${hostEmail} is not a user in your Zoom organization. Invite this mentor in Zoom Admin, assign a Zoom Workplace Pro licence, have them accept the invitation, then schedule the class again.`);
+        throw new ApiError(400, `The Zoom host ${hostEmail} is not an active user in your Zoom organization.`);
       throw error;
     }
     if (typeof meeting?.join_url !== 'string' || typeof meeting?.uuid !== 'string')
@@ -161,6 +164,21 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     if (meetingUuid)
       await tx.zoom_class_links.create({
         data: { meeting_uuid: meetingUuid, class_id: session.id },
+      });
+    if (allocatedHost?.hostEmail)
+      await tx.audit_logs.create({
+        data: {
+          user_id: actor.id,
+          action: 'CLASS_ZOOM_HOST_ASSIGNED',
+          entity_type: 'class_zoom_host',
+          entity_id: session.id,
+          details: {
+            hostEmail: allocatedHost.hostEmail,
+            zoomHostId: allocatedHost.zoomHostId,
+            meetingId: extractZoomMeetingId(meetingUrl),
+            meetingUuid,
+          },
+        },
       });
     const members = await tx.batch_members.findMany({
       where: { batch_id: batchId },

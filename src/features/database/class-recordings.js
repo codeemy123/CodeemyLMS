@@ -72,7 +72,7 @@ export default function ClassRecordings({ classId }) {
                 type="email"
                 value={hostEmail}
                 onChange={(e) => setHostEmail(e.target.value)}
-                placeholder="Auto-uses batch mentor email (optional)"
+                placeholder="Auto-uses class Zoom Pro host (optional)"
               />
             </label>
           )}

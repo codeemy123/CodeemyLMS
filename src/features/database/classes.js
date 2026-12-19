@@ -39,11 +39,28 @@ export default function DatabaseClasses({ mode = 'class' }) {
   const [message, setMessage] = useState('');
   const [messageKind, setMessageKind] = useState('success');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [startingId, setStartingId] = useState(null);
 
   useEffect(() => {
     const t = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => clearInterval(t);
   }, []);
+
+  const startHostClass = async (sessionId) => {
+    setStartingId(sessionId);
+    setMessage('');
+    try {
+      const data = await api(`/api/class-sessions/${encodeURIComponent(sessionId)}/start`);
+      if (data?.url && typeof window !== 'undefined') {
+        window.open(data.url, '_blank', 'noopener,noreferrer');
+      }
+    } catch (error) {
+      setMessageKind('error');
+      setMessage(error?.message || 'Unable to start Zoom class.');
+    } finally {
+      setStartingId(null);
+    }
+  };
   const [showForm, setShowForm] = useState(!isLive);
   const [monthCursor, setMonthCursor] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState('');
@@ -237,7 +254,7 @@ export default function DatabaseClasses({ mode = 'class' }) {
           <label>Start time<input type="datetime-local" name="startAt" required defaultValue={selectedDate} /><small>Enter India time (IST). The batch sees the same session time.</small></label>
           {isLive ? <>
             <label>Duration<select name="durationMinutes" defaultValue="60"><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option></select></label>
-            <label>Zoom host email <small>(optional)</small><input type="email" name="hostEmail" placeholder="Uses the assigned batch mentor by default" /><small>Must be a licensed Zoom Pro host in your account.</small></label>
+            <label>Zoom host email <small>(optional — auto-selects Pro licence)</small><input type="email" name="hostEmail" placeholder="info.codeemy@gmail.com or support@codeemy.in" /><small>Leave blank to auto-allocate an available Zoom Pro account.</small></label>
           </> : <label>Meeting URL<input type="url" name="meetingUrl" placeholder="https://" /></label>}
           {batchesLoading && <p role="status">Loading batches…</p>}
           {!batchesLoading && !batches.length && <div className="class-prerequisite"><p>Create a batch before scheduling its first class.</p><button type="button" className="btn secondary" onClick={() => go('Batches')}>Manage batches</button></div>}
@@ -278,7 +295,7 @@ export default function DatabaseClasses({ mode = 'class' }) {
               </div>
               <label className="live-field full">Class details <b>*</b><textarea name="description" required maxLength={2000} rows={5} placeholder="What will students learn in this class? Add instructions or preparation notes." /></label>
               <label className="live-field full">Tags <span>(optional)</span><div className="tag-input"><Tags size={18} /><input name="tags" maxLength={300} placeholder="e.g. JavaScript, React, project review" /></div><small>Separate tags using commas.</small></label>
-              <label className="live-field full">Zoom host email <span>(optional)</span><input type="email" name="hostEmail" placeholder="Uses the selected batch mentor by default" /><small>The host must have an assigned Zoom Pro licence in your organization.</small></label>
+              <label className="live-field full">Zoom host email <span>(optional — auto-selects Pro licence)</span><input type="email" name="hostEmail" placeholder="Leave blank to auto-assign info.codeemy@gmail.com or support@codeemy.in" /><small>Only licensed Zoom Pro accounts (info.codeemy@gmail.com, support@codeemy.in) can host. Basic mentor emails are never used as Zoom hosts.</small></label>
               {batchesLoading && <p className="drawer-inline-notice" role="status">Loading student batches…</p>}
               {!batchesLoading && !batches.length && <div className="drawer-inline-notice"><p>Create a batch before scheduling its first class.</p><button type="button" className="btn secondary" onClick={() => { closeLiveForm(); go('Batches'); }}>Manage batches</button></div>}
               {message && messageKind === 'error' && <div className="drawer-inline-notice drawer-inline-notice--error" role="alert"><div><strong>Zoom meeting was not created.</strong><p>{message}</p></div></div>}
@@ -329,6 +346,20 @@ export default function DatabaseClasses({ mode = 'class' }) {
                 <button type="button" className="btn secondary" disabled aria-disabled="true" style={{ opacity: 0.65, cursor: 'not-allowed' }}>
                   <Video size={17} /> Class completed
                 </button>
+              ) : role === 'Admin' || role === 'Mentor' ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={startingId === session.id}
+                    onClick={() => startHostClass(session.id)}
+                  >
+                    <Video size={17} /> {startingId === session.id ? 'Starting…' : 'Start class (Host)'}
+                  </button>
+                  <a className="btn secondary" href={session.meeting_url} target="_blank" rel="noreferrer">
+                    <Video size={17} /> Student join link
+                  </a>
+                </div>
               ) : (
                 <a className="btn secondary" href={session.meeting_url} target="_blank" rel="noreferrer"><Video size={17} /> Join class</a>
               ))}

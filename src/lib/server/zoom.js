@@ -86,6 +86,36 @@ export async function zoomRequest(path, { method = 'GET', body } = {}) {
 export async function zoomApi(path) {
   return zoomRequest(path);
 }
+export async function getZoomUser(email) {
+  return zoomApi(`/users/${encodeURIComponent(String(email || '').trim().toLowerCase())}`);
+}
+export async function getZoomMeeting(meetingId) {
+  const cleanId = String(meetingId || '').trim();
+  if (!/^\d{9,15}$/.test(cleanId)) throw new ApiError(400, 'Invalid Zoom meeting ID.');
+  return zoomApi(`/meetings/${encodeURIComponent(cleanId)}`);
+}
+export async function updateZoomMeeting(meetingId, patch) {
+  const cleanId = String(meetingId || '').trim();
+  if (!/^\d{9,15}$/.test(cleanId)) throw new ApiError(400, 'Invalid Zoom meeting ID.');
+  return zoomRequest(`/meetings/${encodeURIComponent(cleanId)}`, {
+    method: 'PATCH',
+    body: patch,
+  });
+}
+export async function deleteZoomMeeting(meetingId) {
+  const cleanId = String(meetingId || '').trim();
+  if (!/^\d{9,15}$/.test(cleanId)) return { deleted: false, reason: 'invalid_id' };
+  try {
+    await zoomRequest(`/meetings/${encodeURIComponent(cleanId)}`, { method: 'DELETE' });
+    return { deleted: true, alreadyMissing: false };
+  } catch (err) {
+    const msg = String(err?.message || '');
+    if (/does not exist|not found|3001/i.test(msg)) {
+      return { deleted: true, alreadyMissing: true };
+    }
+    throw err;
+  }
+}
 export function occurrencePath(value) {
   // Zoom requires double-encoding UUIDs beginning with / or containing //.
   return value.startsWith('/') || value.includes('//')
