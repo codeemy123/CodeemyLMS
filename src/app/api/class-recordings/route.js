@@ -234,7 +234,9 @@ export const GET = authenticated(async (request, _context, actor, db) => {
       include: sessionInclude,
     });
     // Auto-discover any completed Zoom cloud recordings not yet synced so neither Admin nor Mentor needs manual lookup.
-    const missing = sessions.filter((s) => !s.zoom_links?.[0]?.recordings?.length).slice(0, 8);
+    const missing = sessions
+      .filter((s) => !s.zoom_links?.some((l) => (l.recordings?.length || 0) > 0))
+      .slice(0, 8);
     if (missing.length > 0) {
       for (const m of missing) {
         await tryAutoDiscoverSessionRecordings(db, m);
@@ -256,7 +258,12 @@ export const GET = authenticated(async (request, _context, actor, db) => {
       void triggerRecordingTransfer(db);
     }
     const completedClasses = sessions.map((cs) => {
-      const rec = cs.zoom_links?.[0]?.recordings?.[0] || null;
+      const allRecs = cs.zoom_links?.flatMap((l) => l.recordings || []) || [];
+      const rec =
+        allRecs.find((r) => r.status === 'READY') ||
+        allRecs.find((r) => r.status === 'PROCESSING' || r.status === 'QUEUED') ||
+        allRecs[0] ||
+        null;
       const durationMinutes =
         cs.start_at && cs.end_at
           ? Math.max(1, Math.round((new Date(cs.end_at).getTime() - new Date(cs.start_at).getTime()) / 60000))
