@@ -198,7 +198,7 @@ export function triggerRecordingTransfer(db) {
   }
   globalThis.__codeemyRecordingTransferPromise = (async () => {
     try {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 50; i++) {
         const processed = await transferNextRecording(db);
         if (!processed) break;
       }

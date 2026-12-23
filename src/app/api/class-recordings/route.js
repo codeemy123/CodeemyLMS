@@ -16,8 +16,8 @@ function normalizeTopic(value) {
     .replace(/\s+/g, ' ');
 }
 
-async function getRecentProHostRecordings() {
-  if (Date.now() - proRecordingsCache.at < 60_000 && proRecordingsCache.meetings.length > 0) {
+async function getRecentProHostRecordings({ force = false } = {}) {
+  if (!force && Date.now() - proRecordingsCache.at < 60_000 && proRecordingsCache.meetings.length > 0) {
     return proRecordingsCache.meetings;
   }
   const now = new Date();
@@ -38,6 +38,32 @@ async function getRecentProHostRecordings() {
   return collected;
 }
 
+function completedMp4Files(meeting) {
+  return (meeting?.recording_files || []).filter(
+    (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
+  );
+}
+
+function maxMp4Bytes(meeting) {
+  let max = 0;
+  for (const f of completedMp4Files(meeting)) {
+    const size = Number(f.file_size || 0);
+    if (size > max) max = size;
+  }
+  return max;
+}
+
+function topicsMatch(a, b) {
+  const na = normalizeTopic(a);
+  const nb = normalizeTopic(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 3 && nb.length >= 3) {
+    return na.includes(nb) || nb.includes(na);
+  }
+  return false;
+}
+
 function zoomMeetingId(value) {
   try {
     const url = new URL(value);
@@ -48,67 +74,124 @@ function zoomMeetingId(value) {
   }
 }
 
-async function tryAutoDiscoverSessionRecordings(db, session, { force = false } = {}) {
-  if (!session?.start_at || new Date(session.start_at) > new Date()) return { skipped: 'future_or_no_start' };
-  const lastCheck = autoSyncCheckedAt.get(session.id) || 0;
-  if (!force && Date.now() - lastCheck < 60_000) return { skipped: 'throttled' };
-  try {
-    let matchedUuid = null;
-    const meetingId = session.meeting_url ? zoomMeetingId(session.meeting_url) : null;
-    if (meetingId) {
-      try {
-        const meeting = await zoomApi('/meetings/' + occurrencePath(meetingId) + '/recordings');
-        const hasMp4 = (meeting?.recording_files || []).some(
-          (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
-        );
-        if (typeof meeting?.uuid === 'string' && hasMp4) {
-          matchedUuid = meeting.uuid;
-        }
-      } catch {
-        // Fall through to Pro-host topic+time matching if meeting_url ID has no recording.
-      }
-    }
+async function syncSessionsFromProHosts(db, sessions, { force = false } = {}) {
+  const now = new Date();
+  const eligible = sessions.filter((s) => {
+    if (!s?.start_at || new Date(s.start_at) > now) return false;
+    if (!force && Date.now() - (autoSyncCheckedAt.get(s.id) || 0) < 60_000) return false;
+    return true;
+  });
+  if (eligible.length === 0) return { matched: 0, errors: [] };
 
-    if (!matchedUuid && session.title) {
-      const targetTopic = normalizeTopic(session.title);
+  const proMeetings = await getRecentProHostRecordings({ force });
+  const meetingsWithMp4 = proMeetings.filter(
+    (m) => typeof m?.uuid === 'string' && m?.start_time && completedMp4Files(m).length > 0,
+  );
+
+  // Preload existing links for candidate UUIDs in one query.
+  const candidateUuids = [...new Set(meetingsWithMp4.map((m) => m.uuid))];
+  const existingLinks = candidateUuids.length
+    ? await db.zoom_class_links.findMany({
+        where: { meeting_uuid: { in: candidateUuids } },
+        select: { meeting_uuid: true, class_id: true },
+      })
+    : [];
+  const linkedToClass = new Map(existingLinks.map((l) => [l.meeting_uuid, l.class_id]));
+
+  let matched = 0;
+  const errors = [];
+
+  for (const session of eligible) {
+    try {
+      autoSyncCheckedAt.set(session.id, Date.now());
       const targetMs = new Date(session.start_at).getTime();
-      const proMeetings = await getRecentProHostRecordings();
-      const candidates = proMeetings.filter((m) => {
-        if (typeof m?.uuid !== 'string' || !m?.start_time) return false;
-        const hasMp4 = (m.recording_files || []).some(
-          (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
-        );
-        if (!hasMp4) return false;
-        if (normalizeTopic(m.topic) !== targetTopic) return false;
-        return Math.abs(new Date(m.start_time).getTime() - targetMs) <= 2 * 60 * 60 * 1000;
-      });
-      for (const cand of candidates) {
-        const taken = await db.zoom_class_links.findUnique({ where: { meeting_uuid: cand.uuid } });
-        if (!taken || taken.class_id === session.id) {
-          matchedUuid = cand.uuid;
-          break;
-        }
-      }
-    }
+      const meetingId = session.meeting_url ? zoomMeetingId(session.meeting_url) : null;
 
-    autoSyncCheckedAt.set(session.id, Date.now());
-    if (!matchedUuid) return { matched: false };
-    const existingLink = await db.zoom_class_links.findUnique({ where: { meeting_uuid: matchedUuid } });
+      // 1. Prefer exact Zoom meeting ID + close start time (within 6h).
+      let candidates = meetingId
+        ? meetingsWithMp4.filter(
+            (m) =>
+              String(m.id || '') === String(meetingId) &&
+              Math.abs(new Date(m.start_time).getTime() - targetMs) <= 6 * 3600_000 &&
+              (!linkedToClass.has(m.uuid) || linkedToClass.get(m.uuid) === session.id),
+          )
+        : [];
+
+      // 2. Fallback to topic + start time (within 3h).
+      if (candidates.length === 0 && session.title) {
+        candidates = meetingsWithMp4.filter(
+          (m) =>
+            topicsMatch(m.topic, session.title) &&
+            Math.abs(new Date(m.start_time).getTime() - targetMs) <= 3 * 3600_000 &&
+            (!linkedToClass.has(m.uuid) || linkedToClass.get(m.uuid) === session.id),
+        );
+      }
+
+      if (candidates.length === 0) continue;
+
+      // Pick the occurrence with the largest MP4 (avoids short 10s restart clips), then closest start time.
+      candidates.sort((a, b) => {
+        const sizeDiff = maxMp4Bytes(b) - maxMp4Bytes(a);
+        if (sizeDiff !== 0) return sizeDiff;
+        return (
+          Math.abs(new Date(a.start_time).getTime() - targetMs) -
+          Math.abs(new Date(b.start_time).getTime() - targetMs)
+        );
+      });
+
+      const chosen = candidates[0];
+      if (!linkedToClass.has(chosen.uuid)) {
+        await db.zoom_class_links.create({
+          data: { meeting_uuid: chosen.uuid, class_id: session.id },
+        });
+        linkedToClass.set(chosen.uuid, session.id);
+      }
+
+      for (const file of completedMp4Files(chosen)) {
+        await db.zoom_recordings.upsert({
+          where: { file_id: file.id },
+          create: { file_id: file.id, meeting_uuid: chosen.uuid, status: 'QUEUED' },
+          update: {},
+        });
+      }
+      await db.zoom_recordings.updateMany({
+        where: { meeting_uuid: chosen.uuid, status: 'WAITING_PUBLISH' },
+        data: { status: 'QUEUED', updated_at: new Date() },
+      });
+      matched++;
+    } catch (err) {
+      errors.push(`${session.title || session.id}: ${err?.message || String(err)}`);
+    }
+  }
+  return { matched, errors };
+}
+
+async function tryAutoDiscoverSessionRecordings(db, session, { force = false } = {}) {
+  const bulk = await syncSessionsFromProHosts(db, [session], { force });
+  if (bulk.matched > 0) return { matched: true };
+  if (!session?.start_at || new Date(session.start_at) > new Date()) return { skipped: 'future_or_no_start' };
+  const meetingId = session.meeting_url ? zoomMeetingId(session.meeting_url) : null;
+  if (!meetingId) return { matched: false };
+  try {
+    const meeting = await zoomApi('/meetings/' + occurrencePath(meetingId) + '/recordings');
+    if (typeof meeting?.uuid !== 'string' || completedMp4Files(meeting).length === 0) {
+      return { matched: false };
+    }
+    const existingLink = await db.zoom_class_links.findUnique({ where: { meeting_uuid: meeting.uuid } });
     if (existingLink && existingLink.class_id !== session.id) return { matched: false, reason: 'linked_other' };
     if (!existingLink) {
       await db.zoom_class_links.create({
-        data: { meeting_uuid: matchedUuid, class_id: session.id },
+        data: { meeting_uuid: meeting.uuid, class_id: session.id },
       });
     }
-    await discoverRecordings(db, matchedUuid);
+    await discoverRecordings(db, meeting.uuid);
     await db.zoom_recordings.updateMany({
-      where: { meeting_uuid: matchedUuid, status: 'WAITING_PUBLISH' },
+      where: { meeting_uuid: meeting.uuid, status: 'WAITING_PUBLISH' },
       data: { status: 'QUEUED', updated_at: new Date() },
     });
-    return { matched: true, meetingUuid: matchedUuid };
-  } catch (err) {
-    console.error('[AUTO_DISCOVER_ERR]', { sessionId: session.id, error: err?.message || String(err) });
-    return { error: err?.message || 'auto_discover_failed' };
+    return { matched: true, meetingUuid: meeting.uuid };
+  } catch {
+    return { matched: false };
   }
 }
 export const GET = authenticated(async (request, _context, actor, db) => {
@@ -118,7 +201,6 @@ export const GET = authenticated(async (request, _context, actor, db) => {
     try {
       const recentSessions = await db.class_sessions.findMany({
         where: {
-          meeting_url: { not: null },
           start_at: { lte: new Date(), gte: new Date(Date.now() - 30 * 86400000) },
           zoom_links: { none: { recordings: { some: {} } } },
         },
@@ -126,9 +208,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
         orderBy: { start_at: 'desc' },
         take: 40,
       });
-      for (const recent of recentSessions) {
-        await tryAutoDiscoverSessionRecordings(db, recent);
-      }
+      await syncSessionsFromProHosts(db, recentSessions);
 
       const [recordings, allSessions] = await Promise.all([
         db.zoom_recordings.findMany({
@@ -238,11 +318,9 @@ export const GET = authenticated(async (request, _context, actor, db) => {
     // Auto-discover any completed Zoom cloud recordings not yet synced so neither Admin nor Mentor needs manual lookup.
     const missing = sessions
       .filter((s) => !s.zoom_links?.some((l) => (l.recordings?.length || 0) > 0))
-      .slice(0, 8);
+      .slice(0, 20);
     if (missing.length > 0) {
-      for (const m of missing) {
-        await tryAutoDiscoverSessionRecordings(db, m);
-      }
+      await syncSessionsFromProHosts(db, missing);
       sessions = await db.class_sessions.findMany({
         where: {
           ...sessionScope(actor),
@@ -328,6 +406,15 @@ export const POST = authenticated(async (request, _context, actor, db) => {
   if (body.action === 'auto_sync_all') {
     roleAllowed(actor, ['ADMIN']);
     proRecordingsCache = { at: 0, meetings: [] };
+    const requeued = await db.zoom_recordings.updateMany({
+      where: {
+        OR: [
+          { status: 'WAITING_PUBLISH' },
+          { status: 'FAILED', attempts: { lt: 5 } },
+        ],
+      },
+      data: { status: 'QUEUED', lease_until: null, updated_at: new Date() },
+    });
     const recentSessions = await db.class_sessions.findMany({
       where: {
         start_at: { lte: new Date(), gte: new Date(Date.now() - 30 * 86400000) },
@@ -337,17 +424,15 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       orderBy: { start_at: 'desc' },
       take: 40,
     });
-    let matched = 0;
-    const errors = [];
-    for (const s of recentSessions) {
-      const res = await tryAutoDiscoverSessionRecordings(db, s, { force: true });
-      if (res?.matched) matched++;
-      else if (res?.error) errors.push(`${s.title}: ${res.error}`);
-    }
-    if (matched > 0) {
+    const { matched, errors } = await syncSessionsFromProHosts(db, recentSessions, { force: true });
+    const hasQueued =
+      matched > 0 ||
+      requeued.count > 0 ||
+      Boolean(await db.zoom_recordings.findFirst({ where: { status: 'QUEUED' }, select: { id: true } }));
+    if (hasQueued) {
       void triggerRecordingTransfer(db);
     }
-    return { checked: recentSessions.length, matched, errors };
+    return { checked: recentSessions.length, matched, requeued: requeued.count, errors };
   }
   const session = await requireSession(db, actor, uuid(body.classId));
   if (body.action === 'sync') {

@@ -373,7 +373,7 @@ export default function AdminMaterialsHub() {
                   });
                   await loadAll();
                   setSyncNote(
-                    `Checked ${res.checked || 0} class(es), matched ${res.matched || 0} new recording(s).${res.errors?.length ? ' Errors: ' + res.errors.join('; ') : ''}`,
+                    `Checked ${res.checked || 0} class(es), matched ${res.matched || 0} new recording(s)${res.requeued ? `, re-queued ${res.requeued}` : ''}.${res.errors?.length ? ' Errors: ' + res.errors.join('; ') : ''}`,
                   );
                 } catch (err) {
                   setMessage(err?.message || 'Sync failed.');
