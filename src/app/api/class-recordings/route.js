@@ -2,10 +2,41 @@ import { authenticated } from '@/lib/server/auth';
 import { jsonBody, text, uuid, roleAllowed, ApiError } from '@/lib/server/api';
 import { requireSession, requireCourse, sessionScope } from '@/lib/server/data-access';
 import { discoverRecordings, zoomApi, occurrencePath } from '@/lib/server/zoom';
+import { allowedZoomProHosts } from '@/lib/server/zoom-pro-pool';
 import { triggerRecordingTransfer } from '@/lib/server/recording-transfer';
 import { objectUrl } from '@/lib/server/r2';
 
 const autoSyncCheckedAt = new Map();
+let proRecordingsCache = { at: 0, meetings: [] };
+
+function normalizeTopic(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+async function getRecentProHostRecordings() {
+  if (Date.now() - proRecordingsCache.at < 60_000 && proRecordingsCache.meetings.length > 0) {
+    return proRecordingsCache.meetings;
+  }
+  const now = new Date();
+  const from = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
+  const to = now.toISOString().slice(0, 10);
+  const collected = [];
+  for (const host of allowedZoomProHosts()) {
+    try {
+      const res = await zoomApi(
+        `/users/${encodeURIComponent(host)}/recordings?from=${from}&to=${to}&page_size=100`,
+      );
+      if (Array.isArray(res?.meetings)) collected.push(...res.meetings);
+    } catch {
+      // Ignore individual host lookup failure
+    }
+  }
+  proRecordingsCache = { at: Date.now(), meetings: collected };
+  return collected;
+}
 
 function zoomMeetingId(value) {
   try {
@@ -18,29 +49,60 @@ function zoomMeetingId(value) {
 }
 
 async function tryAutoDiscoverSessionRecordings(db, session) {
-  if (!session?.meeting_url || !session?.start_at || new Date(session.start_at) > new Date()) return;
-  const meetingId = zoomMeetingId(session.meeting_url);
-  if (!meetingId) return;
+  if (!session?.start_at || new Date(session.start_at) > new Date()) return;
   const lastCheck = autoSyncCheckedAt.get(session.id) || 0;
   if (Date.now() - lastCheck < 60_000) return;
   autoSyncCheckedAt.set(session.id, Date.now());
   try {
-    const meeting = await zoomApi('/meetings/' + occurrencePath(meetingId) + '/recordings');
-    if (typeof meeting?.uuid !== 'string') return;
-    const hasCompletedMp4 = (meeting.recording_files || []).some(
-      (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
-    );
-    if (!hasCompletedMp4) return;
-    const existingLink = await db.zoom_class_links.findUnique({ where: { meeting_uuid: meeting.uuid } });
+    let matchedUuid = null;
+    const meetingId = session.meeting_url ? zoomMeetingId(session.meeting_url) : null;
+    if (meetingId) {
+      try {
+        const meeting = await zoomApi('/meetings/' + occurrencePath(meetingId) + '/recordings');
+        const hasMp4 = (meeting?.recording_files || []).some(
+          (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
+        );
+        if (typeof meeting?.uuid === 'string' && hasMp4) {
+          matchedUuid = meeting.uuid;
+        }
+      } catch {
+        // Fall through to Pro-host topic+time matching if meeting_url ID has no recording.
+      }
+    }
+
+    if (!matchedUuid && session.title) {
+      const targetTopic = normalizeTopic(session.title);
+      const targetMs = new Date(session.start_at).getTime();
+      const proMeetings = await getRecentProHostRecordings();
+      const candidates = proMeetings.filter((m) => {
+        if (typeof m?.uuid !== 'string' || !m?.start_time) return false;
+        const hasMp4 = (m.recording_files || []).some(
+          (f) => f.file_type === 'MP4' && f.status === 'completed' && typeof f.id === 'string',
+        );
+        if (!hasMp4) return false;
+        if (normalizeTopic(m.topic) !== targetTopic) return false;
+        return Math.abs(new Date(m.start_time).getTime() - targetMs) <= 2 * 60 * 60 * 1000;
+      });
+      for (const cand of candidates) {
+        const taken = await db.zoom_class_links.findUnique({ where: { meeting_uuid: cand.uuid } });
+        if (!taken || taken.class_id === session.id) {
+          matchedUuid = cand.uuid;
+          break;
+        }
+      }
+    }
+
+    if (!matchedUuid) return;
+    const existingLink = await db.zoom_class_links.findUnique({ where: { meeting_uuid: matchedUuid } });
     if (existingLink && existingLink.class_id !== session.id) return;
     if (!existingLink) {
       await db.zoom_class_links.create({
-        data: { meeting_uuid: meeting.uuid, class_id: session.id },
+        data: { meeting_uuid: matchedUuid, class_id: session.id },
       });
     }
-    await discoverRecordings(db, meeting.uuid);
+    await discoverRecordings(db, matchedUuid);
     await db.zoom_recordings.updateMany({
-      where: { meeting_uuid: meeting.uuid, status: 'WAITING_PUBLISH' },
+      where: { meeting_uuid: matchedUuid, status: 'WAITING_PUBLISH' },
       data: { status: 'QUEUED', updated_at: new Date() },
     });
   } catch {
@@ -58,7 +120,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
           start_at: { lte: new Date(), gte: new Date(Date.now() - 30 * 86400000) },
           zoom_links: { none: { recordings: { some: {} } } },
         },
-        select: { id: true, meeting_url: true, start_at: true },
+        select: { id: true, title: true, meeting_url: true, start_at: true },
         orderBy: { start_at: 'desc' },
         take: 10,
       });
@@ -172,7 +234,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
       include: sessionInclude,
     });
     // Auto-discover any completed Zoom cloud recordings not yet synced so neither Admin nor Mentor needs manual lookup.
-    const missing = sessions.filter((s) => s.meeting_url && !s.zoom_links?.[0]?.recordings?.length).slice(0, 5);
+    const missing = sessions.filter((s) => !s.zoom_links?.[0]?.recordings?.length).slice(0, 8);
     if (missing.length > 0) {
       for (const m of missing) {
         await tryAutoDiscoverSessionRecordings(db, m);
