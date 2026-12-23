@@ -124,7 +124,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
         },
         select: { id: true, title: true, meeting_url: true, start_at: true },
         orderBy: { start_at: 'desc' },
-        take: 10,
+        take: 40,
       });
       for (const recent of recentSessions) {
         await tryAutoDiscoverSessionRecordings(db, recent);
@@ -325,6 +325,30 @@ export const GET = authenticated(async (request, _context, actor, db) => {
 export const POST = authenticated(async (request, _context, actor, db) => {
   roleAllowed(actor, ['ADMIN', 'MENTOR']);
   const body = await jsonBody(request);
+  if (body.action === 'auto_sync_all') {
+    roleAllowed(actor, ['ADMIN']);
+    proRecordingsCache = { at: 0, meetings: [] };
+    const recentSessions = await db.class_sessions.findMany({
+      where: {
+        start_at: { lte: new Date(), gte: new Date(Date.now() - 30 * 86400000) },
+        zoom_links: { none: { recordings: { some: {} } } },
+      },
+      select: { id: true, title: true, meeting_url: true, start_at: true },
+      orderBy: { start_at: 'desc' },
+      take: 40,
+    });
+    let matched = 0;
+    const errors = [];
+    for (const s of recentSessions) {
+      const res = await tryAutoDiscoverSessionRecordings(db, s, { force: true });
+      if (res?.matched) matched++;
+      else if (res?.error) errors.push(`${s.title}: ${res.error}`);
+    }
+    if (matched > 0) {
+      void triggerRecordingTransfer(db);
+    }
+    return { checked: recentSessions.length, matched, errors };
+  }
   const session = await requireSession(db, actor, uuid(body.classId));
   if (body.action === 'sync') {
     const meetingUuid = text(body.meetingUuid, 255);

@@ -428,6 +428,18 @@ export async function removeAdminRecord(db, actor, entity, id) {
         )
           throw new ApiError(409, 'Assessment attempts exist. Answer options are locked.');
       }
+      if (entity === 'classes') {
+        const linkedRecordings = await tx.zoom_recordings.count({
+          where: { zoom_class_links: { class_id: id } },
+        });
+        if (linkedRecordings) {
+          throw new ApiError(
+            409,
+            'Linked zoom recordings exist. Preserve their history; remove the links first or change this record status.',
+          );
+        }
+        await tx.zoom_class_links.deleteMany({ where: { class_id: id } });
+      }
       if (entity === 'careers') {
         await tx.career_applications.deleteMany({ where: { resource_id: id } });
       }

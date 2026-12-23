@@ -1,5 +1,5 @@
 import { ApiError } from './api.js';
-import { getZoomUser } from './zoom.js';
+import { getZoomUser, zoomApi } from './zoom.js';
 
 export const DEFAULT_ZOOM_PRO_HOSTS = ['info.codeemy@gmail.com', 'support@codeemy.in'];
 
@@ -54,6 +54,7 @@ export async function allocateZoomProHost({
   end,
   requestedHostEmail = '',
   getUserFn = getZoomUser,
+  getLiveMeetingsFn = null,
   environment = process.env,
 }) {
   const proHosts = allowedZoomProHosts(environment);
@@ -67,6 +68,30 @@ export async function allocateZoomProHost({
   }
 
   const candidates = requested ? [requested] : proHosts;
+
+  // For classes starting soon (within 2h), also check which Pro host is currently free in live Zoom.
+  const liveBusyHosts = new Set();
+  const startsSoon = start.getTime() <= Date.now() + 2 * 60 * 60 * 1000;
+  const checkLive =
+    getLiveMeetingsFn ||
+    (getUserFn === getZoomUser && startsSoon
+      ? async (email) => {
+          const res = await zoomApi(`/users/${encodeURIComponent(email)}/meetings?type=live&page_size=5`);
+          return res?.meetings || [];
+        }
+      : null);
+  if (checkLive && candidates.length > 1) {
+    await Promise.all(
+      candidates.map(async (email) => {
+        try {
+          const live = await checkLive(email);
+          if (Array.isArray(live) && live.length > 0) liveBusyHosts.add(email);
+        } catch {
+          // Ignore transient live lookup error; DB overlap check still protects slots.
+        }
+      }),
+    );
+  }
 
   // Acquire transaction-scoped advisory lock when running against PostgreSQL so
   // two concurrent scheduling requests cannot double-book the same Pro host.
@@ -84,7 +109,10 @@ export async function allocateZoomProHost({
       select: { id: true, title: true, start_at: true, end_at: true },
     });
 
-    if (!overlapping.length) return { hostEmail: candidates[0], busyHosts: new Set() };
+    if (!overlapping.length) {
+      const freeLive = candidates.find((email) => !liveBusyHosts.has(email)) || candidates[0];
+      return { hostEmail: freeLive, busyHosts: new Set() };
+    }
 
     const overlapIds = overlapping.map((s) => s.id);
     const hostLogs = await tx.audit_logs.findMany({
@@ -112,12 +140,13 @@ export async function allocateZoomProHost({
     }
 
     // Account conservatively for any pre-existing overlapping Zoom session without host metadata.
-    let free = candidates.find((email) => !busyHosts.has(email));
+    const dbFree = candidates.filter((email) => !busyHosts.has(email));
+    let free = dbFree.find((email) => !liveBusyHosts.has(email)) || dbFree[0] || null;
     if (free && legacyUnmappedOverlap >= proHosts.length) {
       free = null;
     }
 
-    return { hostEmail: free || null, busyHosts };
+    return { hostEmail: free, busyHosts };
   };
 
   const { hostEmail } =

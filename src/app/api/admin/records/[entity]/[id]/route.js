@@ -32,16 +32,19 @@ export const PATCH = authenticated(async (request, context, actor, db) => {
 export const DELETE = authenticated(async (_request, context, actor, db) => {
   roleAllowed(actor, ['ADMIN']);
   const { entity, id } = await context.params;
+  let meetingId = null;
   if (entity === 'classes') {
     const existing = await db.class_sessions
       .findUnique({ where: { id }, select: { meeting_url: true } })
       .catch(() => null);
-    const meetingId = existing?.meeting_url ? extractZoomMeetingId(existing.meeting_url) : null;
-    if (meetingId) {
-      await deleteZoomMeeting(meetingId).catch((err) => {
-        console.warn('[ZOOM_SYNC_DELETE]', { classId: id, meetingId, error: err?.message });
-      });
-    }
+    meetingId = existing?.meeting_url ? extractZoomMeetingId(existing.meeting_url) : null;
   }
-  return removeAdminRecord(db, actor, entity, id);
+  const result = await removeAdminRecord(db, actor, entity, id);
+  if (meetingId) {
+    // Do not block the admin delete response if Zoom API is slow.
+    void deleteZoomMeeting(meetingId).catch((err) => {
+      console.warn('[ZOOM_SYNC_DELETE]', { classId: id, meetingId, error: err?.message });
+    });
+  }
+  return result;
 });

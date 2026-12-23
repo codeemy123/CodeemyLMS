@@ -364,6 +364,7 @@ export default function AdminRecordActions({
                     disabled={busy}
                     onClick={async () => {
                       setBusy(true);
+                      setMessage('');
                       try {
                         await api('/api/admin/records/' + entity + '/' + record.id, {
                           method: 'DELETE',
@@ -384,13 +385,17 @@ export default function AdminRecordActions({
                       }
                     }}
                   >
-                    Confirm {entity === 'people' ? 'remove access' : 'remove'}
+                    {busy
+                      ? 'Removing...'
+                      : 'Confirm ' + (entity === 'people' ? 'remove access' : 'remove')}
                   </button>
                   <button
                     type="button"
                     className="btn secondary"
-                    disabled={busy}
-                    onClick={() => setRemoving(false)}
+                    onClick={() => {
+                      setRemoving(false);
+                      setMessage('');
+                    }}
                   >
                     Cancel
                   </button>

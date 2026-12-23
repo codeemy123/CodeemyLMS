@@ -74,6 +74,8 @@ export default function AdminMaterialsHub() {
   const [courses, setCourses] = useState([]);
   const [modules, setModules] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [syncingRecordings, setSyncingRecordings] = useState(false);
+  const [syncNote, setSyncNote] = useState('');
   const [message, setMessage] = useState('');
   const [query, setQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState(() => new Set());
@@ -355,7 +357,41 @@ export default function AdminMaterialsHub() {
               aria-label="Search materials"
             />
           </label>
+          {tab === 'recordings' && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={syncingRecordings}
+              onClick={async () => {
+                setSyncingRecordings(true);
+                setSyncNote('');
+                setMessage('');
+                try {
+                  const res = await api('/api/class-recordings', {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'auto_sync_all' }),
+                  });
+                  await loadAll();
+                  setSyncNote(
+                    `Checked ${res.checked || 0} class(es), matched ${res.matched || 0} new recording(s).${res.errors?.length ? ' Errors: ' + res.errors.join('; ') : ''}`,
+                  );
+                } catch (err) {
+                  setMessage(err?.message || 'Sync failed.');
+                } finally {
+                  setSyncingRecordings(false);
+                }
+              }}
+            >
+              {syncingRecordings ? 'Syncing Zoom…' : 'Sync Zoom Recordings'}
+            </button>
+          )}
         </div>
+
+        {syncNote && (
+          <p role="status" style={{ color: '#0284c7', margin: '0 0 12px', fontSize: 13, fontWeight: 600 }}>
+            {syncNote}
+          </p>
+        )}
 
         {message && (
           <p role="alert" style={{ color: '#dc2626', margin: '0 0 12px', fontSize: 13 }}>
