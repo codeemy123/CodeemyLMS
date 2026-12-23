@@ -48,11 +48,10 @@ function zoomMeetingId(value) {
   }
 }
 
-async function tryAutoDiscoverSessionRecordings(db, session) {
-  if (!session?.start_at || new Date(session.start_at) > new Date()) return;
+async function tryAutoDiscoverSessionRecordings(db, session, { force = false } = {}) {
+  if (!session?.start_at || new Date(session.start_at) > new Date()) return { skipped: 'future_or_no_start' };
   const lastCheck = autoSyncCheckedAt.get(session.id) || 0;
-  if (Date.now() - lastCheck < 60_000) return;
-  autoSyncCheckedAt.set(session.id, Date.now());
+  if (!force && Date.now() - lastCheck < 60_000) return { skipped: 'throttled' };
   try {
     let matchedUuid = null;
     const meetingId = session.meeting_url ? zoomMeetingId(session.meeting_url) : null;
@@ -92,9 +91,10 @@ async function tryAutoDiscoverSessionRecordings(db, session) {
       }
     }
 
-    if (!matchedUuid) return;
+    autoSyncCheckedAt.set(session.id, Date.now());
+    if (!matchedUuid) return { matched: false };
     const existingLink = await db.zoom_class_links.findUnique({ where: { meeting_uuid: matchedUuid } });
-    if (existingLink && existingLink.class_id !== session.id) return;
+    if (existingLink && existingLink.class_id !== session.id) return { matched: false, reason: 'linked_other' };
     if (!existingLink) {
       await db.zoom_class_links.create({
         data: { meeting_uuid: matchedUuid, class_id: session.id },
@@ -105,8 +105,10 @@ async function tryAutoDiscoverSessionRecordings(db, session) {
       where: { meeting_uuid: matchedUuid, status: 'WAITING_PUBLISH' },
       data: { status: 'QUEUED', updated_at: new Date() },
     });
-  } catch {
-    // Zoom recording may not exist yet or Zoom credentials may be missing; ignore silently on read.
+    return { matched: true, meetingUuid: matchedUuid };
+  } catch (err) {
+    console.error('[AUTO_DISCOVER_ERR]', { sessionId: session.id, error: err?.message || String(err) });
+    return { error: err?.message || 'auto_discover_failed' };
   }
 }
 export const GET = authenticated(async (request, _context, actor, db) => {

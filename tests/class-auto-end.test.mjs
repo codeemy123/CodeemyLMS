@@ -42,8 +42,8 @@ test('extractZoomMeetingId parses standard, webinar and confno Zoom links', () =
 });
 
 test('auto-end ends simultaneous expired Zoom classes at scheduled IST end time and stays idempotent', async () => {
-  const t0 = new Date('2026-12-16T18:30:00+05:30');
-  const tEnd = new Date('2026-12-16T18:32:00+05:30'); // 2-minute short test meeting
+  const t0 = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const tEnd = new Date(t0.getTime() + 2 * 60 * 1000); // 2-minute short test meeting
   const sessions = [
     {
       id: 'sess-1',
@@ -61,7 +61,7 @@ test('auto-end ends simultaneous expired Zoom classes at scheduled IST end time 
       id: 'sess-future',
       title: 'Ongoing Class',
       meeting_url: 'https://us02web.zoom.us/j/83333333333?pwd=3',
-      end_at: new Date('2026-12-16T19:30:00+05:30'),
+      end_at: new Date(t0.getTime() + 60 * 60 * 1000),
     },
   ];
   const db = mockDb(sessions);
@@ -107,7 +107,7 @@ test('auto-end ends simultaneous expired Zoom classes at scheduled IST end time 
 });
 
 test('auto-end logs failures and retries after cooldown until Zoom meeting ends', async () => {
-  const tEnd = new Date('2026-12-16T19:30:00+05:30');
+  const tEnd = new Date(Date.now() - 2 * 60 * 60 * 1000);
   const db = mockDb([
     {
       id: 'sess-retry',
