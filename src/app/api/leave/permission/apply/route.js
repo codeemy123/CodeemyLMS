@@ -1,7 +1,7 @@
 // POST /api/leave/permission/apply — Employee submits a Permission/OD request
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
-import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
+import { initialEmployeeRequestStatus, resolveEmployeeInitialStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 const VALID_OD_TYPES = ['PERMISSION', 'ON_DUTY'];
@@ -35,6 +35,8 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from > to)
     throw new ApiError(400, 'Invalid date range.');
 
+  const initialStatus = await resolveEmployeeInitialStatus(db, actor, initialEmployeeRequestStatus(actor));
+
   const record = await db.permission_od_requests.create({
     data: {
       employee_id: actor.id,
@@ -48,7 +50,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       from_time: from_time || null,
       to_time: to_time || null,
       reason: reason.trim(),
-      status: initialEmployeeRequestStatus(actor),
+      status: initialStatus,
     },
     select: { id: true, status: true, created_at: true },
   });

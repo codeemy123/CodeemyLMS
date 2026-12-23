@@ -86,3 +86,61 @@ export function isDirectAdminApprover(roleOrActor, department = '') {
 export function initialEmployeeRequestStatus(roleOrActor, department = '') {
   return isDirectAdminApprover(roleOrActor, department) ? 'PENDING_ADMIN' : 'PENDING_TL';
 }
+
+/**
+ * Resolves the initial approval status for an employee request:
+ * - TL/HR/Managers -> PENDING_ADMIN
+ * - Employees/Interns with an assigned TL or matching department TL -> PENDING_TL
+ * - Employees/Interns with NO TL in their department (e.g. Video Editing) -> PENDING_HR directly
+ */
+export async function resolveEmployeeInitialStatus(db, actor, baseStatus = initialEmployeeRequestStatus(actor)) {
+  if (baseStatus !== 'PENDING_TL' || !db?.employees?.findFirst) return baseStatus;
+  if (actor?.team_leader_id) return 'PENDING_TL';
+
+  const empDept = typeof actor?.department === 'string' ? actor.department.trim() : '';
+  const empTeam = typeof actor?.phone === 'string' && actor.phone !== 'None' ? actor.phone.trim() : '';
+  const tlOr = [];
+  if (empDept) {
+    tlOr.push({ department: { equals: empDept, mode: 'insensitive' } });
+    tlOr.push({ phone: { equals: empDept, mode: 'insensitive' } });
+  }
+  if (empTeam) {
+    tlOr.push({ phone: { equals: empTeam, mode: 'insensitive' } });
+    tlOr.push({ department: { equals: empTeam, mode: 'insensitive' } });
+  }
+
+  // Sales / Marketing roles also match TL_SALES / TL_MARKETING even without matching dept string
+  const role = String(actor?.emp_role || '').toUpperCase();
+  if (['BDA_INTERN', 'BDE_FULLTIME', 'SR_BDE'].includes(role) || empDept.toLowerCase() === 'sales') {
+    tlOr.push({ emp_role: { in: ['TL_SALES', 'SR_TL_SALES'] } });
+  }
+  if (['LGA_INTERN', 'LGE_FULLTIME', 'SR_LGE'].includes(role) || empDept.toLowerCase() === 'marketing') {
+    tlOr.push({ emp_role: { in: ['TL_MARKETING', 'SR_TL_MARKETING'] } });
+  }
+
+  if (tlOr.length === 0) {
+    // Only route to TL if a general TEAM_LEADER (no dept/team) exists
+    const generalTl = await db.employees.findFirst({
+      where: {
+        status: 'ACTIVE',
+        emp_role: 'TEAM_LEADER',
+        department: null,
+        id: { not: actor.id },
+      },
+      select: { id: true },
+    });
+    return generalTl ? 'PENDING_TL' : 'PENDING_HR';
+  }
+
+  const matchingTl = await db.employees.findFirst({
+    where: {
+      status: 'ACTIVE',
+      emp_role: { in: TL_ROLES },
+      id: { not: actor.id },
+      OR: tlOr,
+    },
+    select: { id: true },
+  });
+
+  return matchingTl ? 'PENDING_TL' : 'PENDING_HR';
+}

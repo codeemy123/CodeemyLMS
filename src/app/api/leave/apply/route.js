@@ -1,7 +1,7 @@
 // POST /api/leave/apply — Employee submits a new leave application
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
-import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
+import { initialEmployeeRequestStatus, resolveEmployeeInitialStatus } from '@/lib/server/leave-workflow';
 export const runtime = 'nodejs';
 
 const VALID_TYPES = ['SICK', 'CASUAL', 'EMERGENCY', 'OTHER'];
@@ -19,6 +19,8 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
   if (isNaN(from.getTime()) || isNaN(to.getTime()) || from > to)
     throw new ApiError(400, 'Invalid date range.');
 
+  const initialStatus = await resolveEmployeeInitialStatus(db, actor, initialEmployeeRequestStatus(actor));
+
   const leave = await db.leave_applications.create({
     data: {
       employee_id: actor.id,
@@ -28,7 +30,7 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
       subject: subject.trim(),
       reason: reason.trim(),
       document_url: documentUrl || null,
-      status: initialEmployeeRequestStatus(actor),
+      status: initialStatus,
     },
     select: { id: true, status: true, created_at: true },
   });

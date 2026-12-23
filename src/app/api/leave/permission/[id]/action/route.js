@@ -52,7 +52,7 @@ export async function POST(request, context) {
         status: action === 'APPROVE' ? 'PENDING_HR' : 'REJECTED',
         updated_at: new Date(),
       };
-    } else if (record.status === 'PENDING_HR' && (actor.emp_role === 'HR_TL' || isManager)) {
+    } else if (record.status === 'PENDING_HR' && (isHR || isManager)) {
       if (!canHRReviewEmployee(actor, record.employee)) {
         throw new ApiError(403, 'You are not authorized to review this department’s request.');
       }

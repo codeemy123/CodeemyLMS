@@ -8,9 +8,6 @@ export const runtime = 'nodejs';
 export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
   if (![...HR_ROLES, ...MANAGER_ROLES].includes(actor.emp_role))
     throw new ApiError(403, 'Only HR can view this.');
-  if (actor.emp_role !== 'HR_TL' && !MANAGER_ROLES.includes(actor.emp_role)) {
-    return { leaves: [] };
-  }
   const leaves = await db.leave_applications.findMany({
     where: {
       status: 'PENDING_HR',

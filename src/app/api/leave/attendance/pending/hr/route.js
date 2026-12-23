@@ -9,9 +9,6 @@ export const GET = leaveAuthenticated(async (_req, _ctx, actor, db) => {
   const isHR = HR_ROLES.includes(actor.emp_role);
   const isManager = MANAGER_ROLES.includes(actor.emp_role);
   if (!isHR && !isManager) throw new ApiError(403, 'HR access required.');
-  if (actor.emp_role !== 'HR_TL' && !isManager) {
-    return { records: [] };
-  }
 
   const records = await db.employee_attendance.findMany({
     where: {

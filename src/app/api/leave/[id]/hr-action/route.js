@@ -1,14 +1,14 @@
 // POST /api/leave/[id]/hr-action — HR approve or reject
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
-import { MANAGER_ROLES } from '@/lib/leave-roles';
+import { HR_ROLES, MANAGER_ROLES } from '@/lib/leave-roles';
 import { canHRReviewEmployee } from '@/lib/server/tl-matching';
 export const runtime = 'nodejs';
 
 export const POST = leaveAuthenticated(async (request, { params }, actor, db) => {
   assertOrigin(request);
-  if (actor.emp_role !== 'HR_TL' && !MANAGER_ROLES.includes(actor.emp_role))
-    throw new ApiError(403, 'Only HR TL can review at this stage.');
+  if (![...HR_ROLES, ...MANAGER_ROLES].includes(actor.emp_role))
+    throw new ApiError(403, 'Only HR can review at this stage.');
   const { id } = await params;
   const body = await jsonBody(request);
   const { action, note } = body;

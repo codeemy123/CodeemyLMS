@@ -1,7 +1,7 @@
 // POST /api/leave/attendance/apply — Employee applies for attendance regularization / check-in
 import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { assertOrigin, ApiError, jsonBody } from '@/lib/server/api';
-import { initialEmployeeRequestStatus } from '@/lib/server/leave-workflow';
+import { initialEmployeeRequestStatus, resolveEmployeeInitialStatus } from '@/lib/server/leave-workflow';
 import { getTodayISTDate, getTodayISTString } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
 
@@ -43,8 +43,9 @@ export const POST = leaveAuthenticated(async (request, _ctx, actor, db) => {
     date.getUTCFullYear() === todayIST.getUTCFullYear()
   );
 
-  // Employee / intern attendance enters TL review (PENDING_TL). TL / HR attendances enter Admin review (PENDING_ADMIN).
-  const approvalStatus = initialEmployeeRequestStatus(actor);
+  // Employee / intern attendance enters TL review (PENDING_TL) when a TL exists, or PENDING_HR if no TL is assigned.
+  // TL / HR attendances enter Admin review (PENDING_ADMIN).
+  const approvalStatus = await resolveEmployeeInitialStatus(db, actor, initialEmployeeRequestStatus(actor));
 
   // Upsert by [employee_id, att_date]
   const existing = await db.employee_attendance.findFirst({
