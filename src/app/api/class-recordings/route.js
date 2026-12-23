@@ -56,7 +56,7 @@ export const GET = authenticated(async (request, _context, actor, db) => {
         where: {
           meeting_url: { not: null },
           start_at: { lte: new Date(), gte: new Date(Date.now() - 30 * 86400000) },
-          zoom_class_links: { none: { recordings: { some: {} } } },
+          zoom_links: { none: { recordings: { some: {} } } },
         },
         select: { id: true, meeting_url: true, start_at: true },
         orderBy: { start_at: 'desc' },
@@ -144,32 +144,55 @@ export const GET = authenticated(async (request, _context, actor, db) => {
   if (params.get('courseId')) {
     const courseId = uuid(params.get('courseId'));
     await requireCourse(db, actor, courseId);
-    const sessions = await db.class_sessions.findMany({
+    const sessionInclude = {
+      users: { select: { full_name: true } },
+      batches: {
+        select: {
+          id: true,
+          name: true,
+          users: { select: { full_name: true } },
+        },
+      },
+      zoom_links: {
+        include: {
+          recordings: {
+            where: actor.role === 'STUDENT' ? { status: 'READY' } : {},
+            orderBy: { created_at: 'desc' },
+          },
+        },
+      },
+    };
+    let sessions = await db.class_sessions.findMany({
       where: {
         ...sessionScope(actor),
         batches: { course_id: courseId },
         start_at: { lte: new Date() },
       },
       orderBy: { start_at: 'desc' },
-      include: {
-        users: { select: { full_name: true } },
-        batches: {
-          select: {
-            id: true,
-            name: true,
-            users: { select: { full_name: true } },
-          },
-        },
-        zoom_links: {
-          include: {
-            recordings: {
-              where: actor.role === 'STUDENT' ? { status: 'READY' } : {},
-              orderBy: { created_at: 'desc' },
-            },
-          },
-        },
-      },
+      include: sessionInclude,
     });
+    // Auto-discover any completed Zoom cloud recordings not yet synced so neither Admin nor Mentor needs manual lookup.
+    const missing = sessions.filter((s) => s.meeting_url && !s.zoom_links?.[0]?.recordings?.length).slice(0, 5);
+    if (missing.length > 0) {
+      for (const m of missing) {
+        await tryAutoDiscoverSessionRecordings(db, m);
+      }
+      sessions = await db.class_sessions.findMany({
+        where: {
+          ...sessionScope(actor),
+          batches: { course_id: courseId },
+          start_at: { lte: new Date() },
+        },
+        orderBy: { start_at: 'desc' },
+        include: sessionInclude,
+      });
+    }
+    const hasQueuedCourseRec = sessions.some((s) =>
+      s.zoom_links?.some((l) => l.recordings?.some((r) => r.status === 'QUEUED')),
+    );
+    if (hasQueuedCourseRec) {
+      void triggerRecordingTransfer(db);
+    }
     const completedClasses = sessions.map((cs) => {
       const rec = cs.zoom_links?.[0]?.recordings?.[0] || null;
       const durationMinutes =
