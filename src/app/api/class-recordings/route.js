@@ -13,6 +13,7 @@ function normalizeTopic(value) {
   return String(value || '')
     .trim()
     .toLowerCase()
+    .replace(/&/g, ' and ')
     .replace(/\s+/g, ' ');
 }
 

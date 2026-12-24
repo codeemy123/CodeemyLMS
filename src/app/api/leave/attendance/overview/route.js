@@ -1,11 +1,18 @@
-// GET /api/leave/attendance/overview?date=YYYY-MM-DD — Admin daily attendance overview
-import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
+// GET /api/leave/attendance/overview?date=YYYY-MM-DD — Admin/HR/TL daily attendance overview
+import { leaveAuthenticated } from '@/lib/server/leave-auth';
 import { ApiError } from '@/lib/server/api';
-import { MANAGER_ROLES } from '@/lib/leave-roles';
+import { MANAGER_ROLES, HR_ROLES, TL_ROLES } from '@/lib/leave-roles';
+import { buildTLEmployeeFilter } from '@/lib/server/tl-matching';
 import { getTodayISTString } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
 
-export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => {
+export const GET = leaveAuthenticated(async (request, _ctx, actor, db) => {
+  const isManagerOrHR = MANAGER_ROLES.includes(actor.emp_role) || HR_ROLES.includes(actor.emp_role);
+  const isTL = TL_ROLES.includes(actor.emp_role);
+  if (!isManagerOrHR && !isTL) {
+    throw new ApiError(403, 'Attendance overview access required.');
+  }
+
   const url = new URL(request.url);
   const dateParam = url.searchParams.get('date') || getTodayISTString();
 
@@ -19,9 +26,13 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
     throw new ApiError(400, 'Invalid date.');
   }
 
+  const empWhere = isManagerOrHR
+    ? { status: 'ACTIVE' }
+    : { status: 'ACTIVE', ...buildTLEmployeeFilter(actor) };
+
   const [employees, attendances, permissions, leaves] = await Promise.all([
     db.employees.findMany({
-      where: { status: 'ACTIVE' },
+      where: empWhere,
       orderBy: [{ full_name: 'asc' }],
       select: {
         id: true,
@@ -119,7 +130,9 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
 
     let effective_status = 'ABSENT';
     if (att) {
-      if (att.week_off || att.att_status === 'WEEK_OFF') {
+      if (att.status === 'REJECTED') {
+        effective_status = 'ABSENT';
+      } else if (att.week_off || att.att_status === 'WEEK_OFF') {
         effective_status = 'WEEK_OFF';
       } else {
         effective_status = att.att_status || 'PRESENT';
@@ -159,4 +172,4 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
   });
 
   return { date: dateParam, summary, employees: rows };
-}, MANAGER_ROLES);
+});

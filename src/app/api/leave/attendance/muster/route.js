@@ -19,7 +19,19 @@ export const GET = leaveAuthenticated(async (request, _ctx, actor, db) => {
   // Determine which employees to show
   let employeeIds;
   if (isPrivileged && empIdParam) {
-    employeeIds = [empIdParam];
+    if (
+      TL_ROLES.includes(actor.emp_role) &&
+      !MANAGER_ROLES.includes(actor.emp_role) &&
+      empIdParam !== actor.id
+    ) {
+      const allowed = await db.employees.findFirst({
+        where: { id: empIdParam, ...buildTLEmployeeFilter(actor) },
+        select: { id: true },
+      });
+      employeeIds = allowed ? [empIdParam] : [];
+    } else {
+      employeeIds = [empIdParam];
+    }
   } else if (!isPrivileged) {
     employeeIds = [actor.id];
   } else {

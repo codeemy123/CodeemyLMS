@@ -99,6 +99,7 @@ export default function AdminAttendanceOverview() {
   const todayIST = getTodayIST();
   const [selectedDate, setSelectedDate] = useState(todayIST);
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [teamFilter, setTeamFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [data, setData] = useState({ date: todayIST, summary: { total: 0, present: 0, half_day: 0, absent: 0, week_off: 0, on_leave: 0, permission: 0, od: 0 }, employees: [] });
@@ -127,6 +128,22 @@ export default function AdminAttendanceOverview() {
     load(selectedDate);
   }, [selectedDate, load]);
 
+  const teams = useMemo(() => {
+    const set = new Set();
+    let hasUnassigned = false;
+    for (const row of data.employees || []) {
+      const t = (row.employee?.team_name || '').trim();
+      if (t && t !== '—' && t !== 'None') {
+        set.add(t);
+      } else {
+        hasUnassigned = true;
+      }
+    }
+    const list = Array.from(set).sort();
+    if (hasUnassigned) list.push('__UNASSIGNED__');
+    return list;
+  }, [data.employees]);
+
   const departments = useMemo(() => {
     const set = new Set();
     for (const row of data.employees || []) {
@@ -137,9 +154,24 @@ export default function AdminAttendanceOverview() {
     return Array.from(set).sort();
   }, [data.employees]);
 
+  const scopedEmployees = useMemo(() => {
+    return (data.employees || []).filter((row) => {
+      if (teamFilter !== 'ALL') {
+        const t = (row.employee?.team_name || '').trim();
+        if (teamFilter === '__UNASSIGNED__') {
+          if (t && t !== '—' && t !== 'None') return false;
+        } else if (t !== teamFilter) {
+          return false;
+        }
+      }
+      if (deptFilter !== 'ALL' && row.employee?.department !== deptFilter) return false;
+      return true;
+    });
+  }, [data.employees, teamFilter, deptFilter]);
+
   const filteredEmployees = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return (data.employees || []).filter((row) => {
+    return scopedEmployees.filter((row) => {
       if (statusFilter === 'PRESENT' && row.effective_status !== 'PRESENT') return false;
       if (statusFilter === 'ABSENT' && row.effective_status !== 'ABSENT') return false;
       if (statusFilter === 'HALF_DAY' && row.effective_status !== 'HALF_DAY') return false;
@@ -147,8 +179,6 @@ export default function AdminAttendanceOverview() {
       if (statusFilter === 'WEEK_OFF' && row.effective_status !== 'WEEK_OFF') return false;
       if (statusFilter === 'PERMISSION' && !row.has_permission) return false;
       if (statusFilter === 'OD' && !row.has_od) return false;
-
-      if (deptFilter !== 'ALL' && row.employee?.department !== deptFilter) return false;
 
       if (q) {
         const haystack = [
@@ -165,9 +195,33 @@ export default function AdminAttendanceOverview() {
       }
       return true;
     });
-  }, [data.employees, statusFilter, deptFilter, search]);
+  }, [scopedEmployees, statusFilter, search]);
 
-  const s = data.summary || {};
+  const s = useMemo(() => {
+    if (teamFilter === 'ALL' && deptFilter === 'ALL' && data.summary) {
+      return data.summary;
+    }
+    const summary = {
+      total: scopedEmployees.length,
+      present: 0,
+      half_day: 0,
+      absent: 0,
+      week_off: 0,
+      on_leave: 0,
+      permission: 0,
+      od: 0,
+    };
+    for (const row of scopedEmployees) {
+      if (row.effective_status === 'PRESENT') summary.present += 1;
+      else if (row.effective_status === 'HALF_DAY') summary.half_day += 1;
+      else if (row.effective_status === 'WEEK_OFF') summary.week_off += 1;
+      else if (row.effective_status === 'ON_LEAVE') summary.on_leave += 1;
+      else summary.absent += 1;
+      if (row.has_permission) summary.permission += 1;
+      if (row.has_od) summary.od += 1;
+    }
+    return summary;
+  }, [teamFilter, deptFilter, data.summary, scopedEmployees]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -188,9 +242,12 @@ export default function AdminAttendanceOverview() {
         <div>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
             Daily Attendance Overview — {selectedDate}
+            {teamFilter !== 'ALL'
+              ? ` · ${teamFilter === '__UNASSIGNED__' ? 'Unassigned Team' : teamFilter}`
+              : ''}
           </h3>
           <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748b' }}>
-            Select any date to inspect daily attendance, permissions, OD, and leave status per employee.
+            Select any date and team to inspect daily attendance, permissions, OD, and leave status per employee.
           </p>
         </div>
 
@@ -203,6 +260,23 @@ export default function AdminAttendanceOverview() {
               onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
               style={{ border: 'none', background: 'transparent', fontSize: 13, fontWeight: 600, color: '#1e293b', outline: 'none' }}
             />
+          </label>
+
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: 8, padding: '6px 10px', fontSize: 13 }}>
+            <Users size={15} color="#475569" />
+            <select
+              aria-label="Filter by team"
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value)}
+              style={{ border: 'none', background: 'transparent', fontSize: 13, fontWeight: 600, color: '#1e293b', outline: 'none', cursor: 'pointer' }}
+            >
+              <option value="ALL">All Teams</option>
+              {teams.map((t) => (
+                <option key={t} value={t}>
+                  {t === '__UNASSIGNED__' ? 'Unassigned' : t}
+                </option>
+              ))}
+            </select>
           </label>
 
           {selectedDate !== todayIST && (

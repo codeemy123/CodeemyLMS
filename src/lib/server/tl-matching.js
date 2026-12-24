@@ -4,17 +4,31 @@ function norm(val) {
   return typeof val === 'string' ? val.trim().toLowerCase() : '';
 }
 
+function cleanTeam(val) {
+  const s = typeof val === 'string' ? val.trim() : '';
+  if (!s || s.toLowerCase() === 'none' || s === '—') return null;
+  return s;
+}
+
+function roleImpliedDepartment(role) {
+  if (['TL_SALES', 'SR_TL_SALES'].includes(role)) return 'Sales';
+  if (['TL_MARKETING', 'SR_TL_MARKETING'].includes(role)) return 'Marketing';
+  if (role === 'HR_TL') return 'HR';
+  return null;
+}
+
 /**
  * Builds the Prisma where clause for filtering employees whose requests
  * this TL (or Manager/HR) can view.
  *
- * Scenarios supported:
- * 1. Direct assignment (employee.team_leader_id === actor.id).
- * 2. Team Name matching (employee.phone matches actor.phone or actor.department).
- * 3. Department matching (employee.department matches actor.department or actor.phone).
- * 4. Role-based matching (e.g. Sales Intern -> Sales TL, Marketing Intern -> Marketing TL).
- * 5. General TL / unassigned TL: sees all pending TL requests across the company.
- * 6. Self-exclusion: an employee never reviews their own requests (id != actor.id).
+ * Strict team isolation:
+ * 1. Direct assignment (employee.team_leader_id === actor.id) always matches.
+ * 2. If TL belongs to a named team (actor.phone), ONLY match employees in that same team
+ *    who are not assigned to a different team_leader_id.
+ * 3. Otherwise, if TL has a department (or role-implied dept), match employees in that
+ *    department who do not belong to a different named team or different team_leader_id.
+ * 4. General TL without team/dept sees only direct reports or completely unassigned employees.
+ * 5. Self-exclusion: an employee never reviews their own requests (id != actor.id).
  */
 export function buildTLEmployeeFilter(actor) {
   if (!actor) return { id: '00000000-0000-0000-0000-000000000000' };
@@ -29,66 +43,40 @@ export function buildTLEmployeeFilter(actor) {
     { team_leader_id: actor.id },
   ];
 
-  const actorTeam = actor.phone && actor.phone !== 'None' ? actor.phone.trim() : null;
-  const actorDept = actor.department?.trim() || null;
-  const role = actor.emp_role;
+  const actorTeam = cleanTeam(actor.phone);
+  const actorDept = cleanTeam(actor.department);
+  const effectiveDept = actorDept || roleImpliedDepartment(actor.emp_role);
 
-  // 2. Team Name match (stored in phone)
-  if (actorTeam) {
-    conditions.push({ phone: { equals: actorTeam, mode: 'insensitive' } });
-    conditions.push({ department: { equals: actorTeam, mode: 'insensitive' } });
-  }
-
-  // 3. Department match
-  if (actorDept) {
-    conditions.push({ department: { equals: actorDept, mode: 'insensitive' } });
-    conditions.push({ phone: { equals: actorDept, mode: 'insensitive' } });
-  }
-
-  // 4. Role-based TL matches
-  if (['TL_SALES', 'SR_TL_SALES'].includes(role)) {
-    conditions.push({ department: { equals: 'Sales', mode: 'insensitive' } });
-    conditions.push({ phone: { equals: 'Sales', mode: 'insensitive' } });
-    conditions.push({
-      AND: [
-        { emp_role: { in: ['BDA_INTERN', 'BDE_FULLTIME', 'SR_BDE', 'TRAINING_INTERN', 'PROBATION', 'INTERN'] } },
-        { OR: [{ department: { equals: 'Sales', mode: 'insensitive' } }, { department: null }] },
-      ],
-    });
-  }
-
-  if (['TL_MARKETING', 'SR_TL_MARKETING'].includes(role)) {
-    conditions.push({ department: { equals: 'Marketing', mode: 'insensitive' } });
-    conditions.push({ phone: { equals: 'Marketing', mode: 'insensitive' } });
-    conditions.push({
-      AND: [
-        { emp_role: { in: ['LGA_INTERN', 'LGE_FULLTIME', 'SR_LGE', 'TRAINING_INTERN', 'PROBATION', 'INTERN'] } },
-        { OR: [{ department: { equals: 'Marketing', mode: 'insensitive' } }, { department: null }] },
-      ],
-    });
-  }
-
-  if (role === 'HR_TL') {
-    conditions.push({ department: { equals: 'HR', mode: 'insensitive' } });
-    conditions.push({ phone: { equals: 'HR', mode: 'insensitive' } });
-    conditions.push({
-      AND: [
-        { emp_role: { in: ['TRAINING_INTERN', 'PROBATION', 'INTERN'] } },
-        { OR: [{ department: { equals: 'HR', mode: 'insensitive' } }, { department: null }] },
-      ],
-    });
-  }
-
-  // 5. If the TL has no department and no specific team (e.g. general TEAM_LEADER):
-  // They are a general Team Leader for the organisation and can review all pending TL leaves!
-  const hasSpecificScope = Boolean(
-    actorTeam ||
-    actorDept ||
-    ['TL_SALES', 'SR_TL_SALES', 'TL_MARKETING', 'SR_TL_MARKETING', 'HR_TL'].includes(role)
-  );
-
-  if (!hasSpecificScope) {
+  if (!actorTeam && !effectiveDept) {
+    // General TEAM_LEADER with no department/team scope has org-wide TL visibility (excluding self).
     return { id: { not: actor.id } };
+  }
+
+  if (actorTeam) {
+    // Strict named-team match: do not leak other teams from the same department.
+    conditions.push({
+      AND: [
+        { phone: { equals: actorTeam, mode: 'insensitive' } },
+        { OR: [{ team_leader_id: null }, { team_leader_id: actor.id }] },
+      ],
+    });
+  } else if (effectiveDept) {
+    // Department-level TL (no named team): match unassigned-team employees in the same department.
+    conditions.push({
+      AND: [
+        { department: { equals: effectiveDept, mode: 'insensitive' } },
+        { OR: [{ team_leader_id: null }, { team_leader_id: actor.id }] },
+        {
+          OR: [
+            { phone: null },
+            { phone: '' },
+            { phone: { equals: 'None', mode: 'insensitive' } },
+            { phone: '—' },
+            { phone: { equals: effectiveDept, mode: 'insensitive' } },
+          ],
+        },
+      ],
+    });
   }
 
   return {
@@ -109,59 +97,34 @@ export function canTLReviewEmployee(actor, employee) {
   // Management and Admins can review all
   if (MANAGER_ROLES.includes(actor.emp_role)) return true;
 
-  // HR roles can act as fallback reviewer if needed
-  if (HR_ROLES.includes(actor.emp_role)) return true;
+  // Pure HR roles (HR, SR_HR) can act as fallback reviewer if needed
+  if (HR_ROLES.includes(actor.emp_role) && !TL_ROLES.includes(actor.emp_role)) return true;
 
-  // 1. Direct assignment
+  // 1. Direct assignment always allowed
   if (employee.team_leader_id && employee.team_leader_id === actor.id) return true;
 
-  const actorTeam = norm(actor.phone && actor.phone !== 'None' ? actor.phone : '');
-  const actorDept = norm(actor.department);
-  const empTeam = norm(employee.phone && employee.phone !== 'None' ? employee.phone : '');
-  const empDept = norm(employee.department);
-  const empRole = norm(employee.emp_role);
-  const actorRole = actor.emp_role;
+  // If employee is explicitly assigned to a different TL, block cross-TL review
+  if (employee.team_leader_id && employee.team_leader_id !== actor.id) return false;
 
-  // If both actor and employee belong to specific different named teams,
-  // they cannot cross-review each other (unless direct team_leader_id match above)
-  if (actorTeam && empTeam && actorTeam !== 'none' && empTeam !== 'none' && actorTeam !== empTeam) {
-    return false;
+  const actorTeam = norm(cleanTeam(actor.phone));
+  const empTeam = norm(cleanTeam(employee.phone));
+  const actorDept = norm(cleanTeam(actor.department));
+  const empDept = norm(cleanTeam(employee.department));
+  const effectiveDept = actorDept || norm(roleImpliedDepartment(actor.emp_role));
+
+  // 2. Named team TL: must match the exact same team
+  if (actorTeam) {
+    return Boolean(empTeam && actorTeam === empTeam);
   }
 
-  // 2. Team match
-  if (actorTeam && (actorTeam === empTeam || actorTeam === empDept)) return true;
-  if (empTeam && (empTeam === actorDept || empTeam === actorTeam)) return true;
-
-  // 3. Department match
-  if (actorDept && (actorDept === empDept || actorDept === empTeam)) return true;
-
-  // 4. Role-based TL matches
-  if (['TL_SALES', 'SR_TL_SALES'].includes(actorRole)) {
-    if (empDept === 'sales' || empTeam === 'sales') return true;
-    if (['bda_intern', 'bde_fulltime', 'sr_bde'].includes(empRole)) return true;
-    if (['training_intern', 'probation', 'intern'].includes(empRole) && (!empDept || empDept === 'sales')) return true;
+  // 3. Department-level TL (no named team): employee must be in same dept and not in another named team
+  if (effectiveDept) {
+    if (empTeam && empTeam !== effectiveDept) return false;
+    return empDept === effectiveDept;
   }
 
-  if (['TL_MARKETING', 'SR_TL_MARKETING'].includes(actorRole)) {
-    if (empDept === 'marketing' || empTeam === 'marketing') return true;
-    if (['lga_intern', 'lge_fulltime', 'sr_lge'].includes(empRole)) return true;
-    if (['training_intern', 'probation', 'intern'].includes(empRole) && (!empDept || empDept === 'marketing')) return true;
-  }
-
-  if (actorRole === 'HR_TL') {
-    if (empDept === 'hr' || empTeam === 'hr') return true;
-    if (['training_intern', 'probation', 'intern'].includes(empRole) && (!empDept || empDept === 'hr')) return true;
-  }
-
-  // 5. General TL with no department/team restrictions can review any employee
-  const hasSpecificScope = Boolean(
-    actorTeam ||
-    actorDept ||
-    ['TL_SALES', 'SR_TL_SALES', 'TL_MARKETING', 'SR_TL_MARKETING', 'HR_TL'].includes(actorRole)
-  );
-  if (!hasSpecificScope) return true;
-
-  return false;
+  // 4. General TL with no team/dept can review employees not assigned to another TL
+  return true;
 }
 
 /**

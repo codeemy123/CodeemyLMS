@@ -77,14 +77,20 @@ test('buildTLEmployeeFilter creates appropriate scope for various TL roles', () 
   assert.equal(mktFilterHasPhone(phoenixFilter, 'Phoenix'), true);
 });
 
+function matchesKeyValue(node, key, expected) {
+  if (!node || typeof node !== 'object') return false;
+  if (node[key]?.equals?.toLowerCase() === expected.toLowerCase()) return true;
+  if (Array.isArray(node.AND)) return node.AND.some((c) => matchesKeyValue(c, key, expected));
+  if (Array.isArray(node.OR)) return node.OR.some((c) => matchesKeyValue(c, key, expected));
+  return false;
+}
+
 function mktFilterHasDept(filter, deptName) {
-  if (!filter.OR) return false;
-  return filter.OR.some(c => c.department?.equals?.toLowerCase() === deptName.toLowerCase());
+  return matchesKeyValue(filter, 'department', deptName);
 }
 
 function mktFilterHasPhone(filter, phoneVal) {
-  if (!filter.OR) return false;
-  return filter.OR.some(c => c.phone?.equals?.toLowerCase() === phoneVal.toLowerCase());
+  return matchesKeyValue(filter, 'phone', phoneVal);
 }
 
 test('canTLReviewEmployee correctly authorizes TLs, Teams, and Departments', () => {

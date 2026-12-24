@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, MapPin, Calendar, Clock, ShieldCheck, UserCheck } from 'lucide-react';
 import { ApplyLeaveForm, ApplyPermissionForm, ApplyAttendanceForm, fmt, fmtDateTime } from './leave-apply-modals';
 import LogoutReportModal from './logout-report-modal';
-import { SelfLogoutReportsView } from './logout-reports-view';
+import { SelfLogoutReportsView, AdminLogoutReportsView } from './logout-reports-view';
 import AttendanceTopbarWidget from './attendance-topbar-widget';
 import ProfileMenu from './profile-menu';
 import { useDashboardNavigation } from '../hooks/use-dashboard-navigation';
@@ -26,8 +26,9 @@ function StatusBadge({ status }) {
 }
 
 /* ─── Generic Action Modal (works for Leave, Permission/OD, Attendance) ─── */
-function ActionModal({ title, details, documentUrl, apiUrl, onClose, onDone }) {
+function ActionModal({ title, details, documentUrl, apiUrl, allowAttDecision = false, initialAttStatus = 'PRESENT', onClose, onDone }) {
   const [action, setAction] = useState('');
+  const [attDecision, setAttDecision] = useState(initialAttStatus || 'PRESENT');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +40,11 @@ function ActionModal({ title, details, documentUrl, apiUrl, onClose, onDone }) {
       const res = await fetch(apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, note }),
+        body: JSON.stringify({
+          action,
+          note,
+          ...(allowAttDecision ? { att_status: action === 'REJECT' ? 'ABSENT' : attDecision } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || 'Failed.'); setBusy(false); return; }
@@ -62,6 +67,20 @@ function ActionModal({ title, details, documentUrl, apiUrl, onClose, onDone }) {
             </div>
           ))}
           <LeaveDocumentPreview url={documentUrl} />
+          {allowAttDecision && (
+            <label className="ess-field" style={{ marginTop: 14 }}>
+              <span>Attendance Decision</span>
+              <select
+                value={attDecision}
+                onChange={(e) => setAttDecision(e.target.value)}
+                style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13 }}
+              >
+                <option value="PRESENT">Present</option>
+                <option value="HALF_DAY">Half Day</option>
+                <option value="ABSENT">Absent</option>
+              </select>
+            </label>
+          )}
           <div className="ess-review-actions" style={{ marginTop: 16 }}>
             <button className={`ess-action-btn approve ${action === 'APPROVE' ? 'selected' : ''}`} onClick={() => setAction('APPROVE')}>✔ Approve</button>
             <button className={`ess-action-btn reject ${action === 'REJECT' ? 'selected' : ''}`} onClick={() => setAction('REJECT')}>✕ Reject</button>
@@ -130,10 +149,16 @@ function TeamPieChart({ records }) {
 export default function TLDashboard({ actor }) {
   const [tab, setTab] = useState('leave');
   const [mySubTab, setMySubTab] = useState('leaves');
+  const [reportSubTab, setReportSubTab] = useState('team');
   const [leaves, setLeaves] = useState([]);
   const [permRecords, setPermRecords] = useState([]);
   const [attRecords, setAttRecords] = useState([]);
   const [musterRecords, setMusterRecords] = useState([]);
+  const [overviewDate, setOverviewDate] = useState(() =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+  );
+  const [teamOverview, setTeamOverview] = useState({ summary: {}, employees: [] });
+  const [overviewLoading, setOverviewLoading] = useState(false);
   const [myLeaves, setMyLeaves] = useState([]);
   const [attRefreshKey, setAttRefreshKey] = useState(0);
   const [myPerms, setMyPerms] = useState([]);
@@ -178,6 +203,23 @@ export default function TLDashboard({ actor }) {
   }, [thisMonth]);
 
   useEffect(() => { load(); }, [load]);
+
+  const loadTeamOverview = useCallback(async (dateStr) => {
+    setOverviewLoading(true);
+    try {
+      const res = await fetch(`/api/leave/attendance/overview?date=${encodeURIComponent(dateStr)}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        setTeamOverview({ summary: json.summary || {}, employees: json.employees || [] });
+      }
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTeamOverview(overviewDate);
+  }, [overviewDate, loadTeamOverview]);
 
   async function signout() {
     try {
@@ -391,14 +433,73 @@ export default function TLDashboard({ actor }) {
               )
             )}
 
-            {/* Attendance Overview Pie Chart */}
+            {/* Attendance Overview Pie Chart + Daily Team Login/Logout */}
             {tab === 'overview' && (
-              <div>
-                <h3 style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 14 }}>
-                  Team Monthly Attendance Overview — {thisMonth}
-                </h3>
-                <div className="ess-chart-card" style={{ maxWidth: 520, background: '#fff', padding: 20, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,.04)' }}>
-                  <TeamPieChart records={musterRecords} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', margin: 0 }}>
+                    Team Daily Login &amp; Attendance — {overviewDate}
+                  </h3>
+                  <input
+                    type="date"
+                    value={overviewDate}
+                    onChange={(e) => e.target.value && setOverviewDate(e.target.value)}
+                    style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  {[
+                    { label: 'Team Total', value: teamOverview.summary?.total || 0, color: '#0f172a' },
+                    { label: 'Present', value: teamOverview.summary?.present || 0, color: '#10b981' },
+                    { label: 'Half Day', value: teamOverview.summary?.half_day || 0, color: '#f59e0b' },
+                    { label: 'Absent', value: teamOverview.summary?.absent || 0, color: '#ef4444' },
+                    { label: 'On Leave', value: teamOverview.summary?.on_leave || 0, color: '#6366f1' },
+                  ].map((c) => (
+                    <div key={c.label} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 16px', minWidth: 110 }}>
+                      <div style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{c.label}</div>
+                      <div style={{ fontSize: 20, fontWeight: 700, color: c.color }}>{c.value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {overviewLoading ? (
+                  <div className="ess-loading">Loading team attendance…</div>
+                ) : (teamOverview.employees || []).length === 0 ? (
+                  <div className="ess-empty"><p>No team members found for your team.</p></div>
+                ) : (
+                  <div className="ess-table-wrap">
+                    <table className="ess-table">
+                      <thead><tr>
+                        <th>Employee</th><th>Login (Shift In)</th><th>Logout (Shift Out)</th><th>Att Status</th><th>Approval Status</th>
+                      </tr></thead>
+                      <tbody>
+                        {teamOverview.employees.map((row) => (
+                          <tr key={row.employee.id}>
+                            <td>
+                              <strong>{row.employee.full_name}</strong>
+                              <div style={{ fontSize: 11, color: '#64748b' }}>
+                                {row.employee.department} {row.employee.team_name && row.employee.team_name !== '—' ? `· ${row.employee.team_name}` : ''}
+                              </div>
+                            </td>
+                            <td>{row.attendance?.shift_in || '—'}</td>
+                            <td>{row.attendance?.shift_out || '—'}</td>
+                            <td><span className={`ess-att-chip ${row.effective_status?.toLowerCase()}`}>{row.effective_status}</span></td>
+                            <td>{row.attendance?.status ? <StatusBadge status={row.attendance.status} /> : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div>
+                  <h3 style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 14 }}>
+                    Team Monthly Attendance Overview — {thisMonth}
+                  </h3>
+                  <div className="ess-chart-card" style={{ maxWidth: 520, background: '#fff', padding: 20, borderRadius: 12, border: '1px solid #e2e8f0', boxShadow: '0 2px 8px rgba(0,0,0,.04)' }}>
+                    <TeamPieChart records={musterRecords} />
+                  </div>
                 </div>
               </div>
             )}
@@ -504,7 +605,25 @@ export default function TLDashboard({ actor }) {
 
             {/* Logout Reports Tab */}
             {tab === 'reports' && (
-              <SelfLogoutReportsView actor={actor} />
+              <div>
+                <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+                  <button
+                    type="button"
+                    className={`ess-btn ${reportSubTab === 'team' ? 'primary' : 'secondary'} sm`}
+                    onClick={() => setReportSubTab('team')}
+                  >
+                    Team Logout Reports
+                  </button>
+                  <button
+                    type="button"
+                    className={`ess-btn ${reportSubTab === 'my' ? 'primary' : 'secondary'} sm`}
+                    onClick={() => setReportSubTab('my')}
+                  >
+                    My Logout Reports
+                  </button>
+                </div>
+                {reportSubTab === 'team' ? <AdminLogoutReportsView /> : <SelfLogoutReportsView actor={actor} />}
+              </div>
             )}
           </>
         )}
@@ -549,6 +668,8 @@ export default function TLDashboard({ actor }) {
         <ActionModal
           title={`Review Attendance — ${modal.item.employee?.full_name}`}
           apiUrl={`/api/leave/attendance/${modal.item.id}/action`}
+          allowAttDecision
+          initialAttStatus={modal.item.att_status || 'PRESENT'}
           details={[
             { label: 'Date', value: fmt(modal.item.att_date) },
             { label: 'Shift', value: modal.item.shift },
@@ -558,7 +679,7 @@ export default function TLDashboard({ actor }) {
             { label: 'Reason', value: modal.item.reason },
           ]}
           onClose={() => setModal(null)}
-          onDone={() => { setModal(null); load(); }}
+          onDone={() => { setModal(null); load(); loadTeamOverview(overviewDate); }}
         />
       )}
 

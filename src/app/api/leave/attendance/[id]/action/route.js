@@ -15,8 +15,12 @@ export async function POST(request, context) {
     if (!id) throw new ApiError(400, 'Missing ID.');
 
     const body = await jsonBody(request);
-    const { action, note } = body;
+    const { action, note, att_status } = body;
     if (!['APPROVE', 'REJECT'].includes(action)) throw new ApiError(400, 'Action must be APPROVE or REJECT.');
+    const VALID_ATT_STATUS = ['PRESENT', 'HALF_DAY', 'ABSENT', 'WEEK_OFF'];
+    if (att_status !== undefined && att_status !== null && !VALID_ATT_STATUS.includes(att_status)) {
+      throw new ApiError(400, 'Invalid attendance status.');
+    }
 
     const db = getPrisma();
     const record = await db.employee_attendance.findUnique({
@@ -49,6 +53,7 @@ export async function POST(request, context) {
         tl_note: note?.trim() || null,
         tl_reviewed_at: new Date(),
         tl_reviewed_by: actor.id,
+        att_status: action === 'REJECT' ? 'ABSENT' : att_status || record.att_status,
         status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
         updated_at: new Date(),
       };
@@ -58,6 +63,7 @@ export async function POST(request, context) {
         hr_note: note?.trim() || null,
         hr_reviewed_at: new Date(),
         hr_reviewed_by: actor.id,
+        ...(action === 'REJECT' ? { att_status: 'ABSENT' } : att_status ? { att_status } : {}),
         status: action === 'APPROVE' ? 'PENDING_ADMIN' : 'REJECTED',
         updated_at: new Date(),
       };
@@ -67,6 +73,7 @@ export async function POST(request, context) {
         admin_note: note?.trim() || null,
         admin_reviewed_at: new Date(),
         admin_reviewed_by: actor.id,
+        ...(action === 'REJECT' ? { att_status: 'ABSENT' } : att_status ? { att_status } : {}),
         status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
         updated_at: new Date(),
       };

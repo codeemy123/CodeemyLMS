@@ -1,10 +1,11 @@
 import { leaveAdminAuthenticated } from '@/lib/server/leave-auth';
 import { ApiError } from '@/lib/server/api';
-import { MANAGER_ROLES, HR_ROLES } from '@/lib/leave-roles';
+import { MANAGER_ROLES, HR_ROLES, TL_ROLES } from '@/lib/leave-roles';
+import { buildTLEmployeeFilter } from '@/lib/server/tl-matching';
 import { isWithin24Hours } from '@/lib/server/logout-reports';
 export const runtime = 'nodejs';
 
-export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => {
+export const GET = leaveAdminAuthenticated(async (request, _ctx, actor, db) => {
   const url = new URL(request.url);
   const department = url.searchParams.get('department');
   const team = url.searchParams.get('team');
@@ -13,6 +14,7 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
   const toDate = url.searchParams.get('to');
   const employeeId = url.searchParams.get('employeeId');
 
+  const isManagerOrHR = MANAGER_ROLES.includes(actor.emp_role) || HR_ROLES.includes(actor.emp_role);
   const where = {};
 
   if (reportType) {
@@ -29,11 +31,11 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
     if (toDate) where.report_date.lte = new Date(toDate);
   }
 
-  const employeeWhere = {};
-  if (department) {
+  const employeeWhere = isManagerOrHR ? {} : buildTLEmployeeFilter(actor);
+  if (isManagerOrHR && department) {
     employeeWhere.department = { equals: department, mode: 'insensitive' };
   }
-  if (team) {
+  if (isManagerOrHR && team) {
     employeeWhere.phone = { equals: team, mode: 'insensitive' };
   }
 
@@ -79,4 +81,4 @@ export const GET = leaveAdminAuthenticated(async (request, _ctx, _actor, db) => 
   }));
 
   return { reports };
-}, [...MANAGER_ROLES, ...HR_ROLES]);
+}, [...MANAGER_ROLES, ...HR_ROLES, ...TL_ROLES]);
