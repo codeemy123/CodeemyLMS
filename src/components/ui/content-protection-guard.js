@@ -74,12 +74,16 @@ export default function ContentProtectionGuard({ enabled = true, children }) {
 
     const handleBlur = () => setShielded(true);
     const handleFocus = () => triggerShield(400);
+    const handlePointerDown = () => {
+      if (!document.hidden) setShielded(false);
+    };
 
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('keyup', handleKeyUp, true);
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('blur', handleBlur);
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('pointerdown', handlePointerDown);
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
@@ -88,6 +92,7 @@ export default function ContentProtectionGuard({ enabled = true, children }) {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('pointerdown', handlePointerDown);
     };
   }, [enabled]);
 
