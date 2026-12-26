@@ -254,49 +254,85 @@ export default function DatabaseAssessments() {
                 attempt. Reloading or re-entering closes this one-time attempt. Another attempt
                 requires Admin approval.
               </p>
-              {session.questions.map((q, i) => (
-                <fieldset key={q.id}>
-                  <legend>
-                    {i + 1}. {q.question_text} ({q.marks} marks)
-                  </legend>
-                  {['SHORT_ANSWER', 'LONG_ANSWER'].includes(q.question_type) ? (
-                    <textarea
-                      aria-label={'Answer ' + (i + 1)}
-                      value={answers[q.id]?.answerText || ''}
-                      onChange={(e) =>
-                        setAnswers((a) => ({ ...a, [q.id]: { answerText: e.target.value } }))
-                      }
-                    />
-                  ) : (
-                    q.question_options.map((o) => (
-                      <label key={o.id}>
-                        <input
-                          type={q.question_type === 'MULTIPLE_SELECT' ? 'checkbox' : 'radio'}
-                          name={q.id}
-                          checked={answers[q.id]?.selectedOptionIds?.includes(o.id) || false}
-                          onChange={(e) =>
-                            setAnswers((a) => ({
-                              ...a,
-                              [q.id]: {
-                                selectedOptionIds:
-                                  q.question_type === 'MULTIPLE_SELECT'
-                                    ? e.target.checked
-                                      ? [...(a[q.id]?.selectedOptionIds || []), o.id]
-                                      : (a[q.id]?.selectedOptionIds || []).filter(
-                                          (id) => id !== o.id,
-                                        )
-                                    : [o.id],
-                              },
-                            }))
-                          }
-                        />
-                        {o.option_text}
-                      </label>
-                    ))
-                  )}
-                </fieldset>
-              ))}
-              <button onClick={() => persist(true)}>Submit assessment</button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 12 }}>
+                {session.questions.map((q, i) => (
+                  <fieldset
+                    key={q.id}
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      borderRadius: 12,
+                      padding: '16px 18px',
+                      margin: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                    }}
+                  >
+                    <legend style={{ fontWeight: 700, fontSize: 15, padding: '0 6px' }}>
+                      {i + 1}. {q.question_text} ({q.marks} marks)
+                    </legend>
+                    {['SHORT_ANSWER', 'LONG_ANSWER'].includes(q.question_type) ? (
+                      <textarea
+                        aria-label={'Answer ' + (i + 1)}
+                        rows={q.question_type === 'LONG_ANSWER' ? 5 : 3}
+                        placeholder="Type your answer here..."
+                        value={answers[q.id]?.answerText || ''}
+                        onChange={(e) =>
+                          setAnswers((a) => ({ ...a, [q.id]: { answerText: e.target.value } }))
+                        }
+                        style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
+                      />
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {q.question_options.map((o) => {
+                          const checked = answers[q.id]?.selectedOptionIds?.includes(o.id) || false;
+                          return (
+                            <label
+                              key={o.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 10,
+                                padding: '10px 12px',
+                                borderRadius: 8,
+                                border: checked ? '1.5px solid #4f46e5' : '1px solid #cbd5e1',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <input
+                                type={q.question_type === 'MULTIPLE_SELECT' ? 'checkbox' : 'radio'}
+                                name={q.id}
+                                checked={checked}
+                                onChange={(e) =>
+                                  setAnswers((a) => ({
+                                    ...a,
+                                    [q.id]: {
+                                      selectedOptionIds:
+                                        q.question_type === 'MULTIPLE_SELECT'
+                                          ? e.target.checked
+                                            ? [...(a[q.id]?.selectedOptionIds || []), o.id]
+                                            : (a[q.id]?.selectedOptionIds || []).filter(
+                                                (id) => id !== o.id,
+                                              )
+                                          : [o.id],
+                                    },
+                                  }))
+                                }
+                              />
+                              <span>{o.option_text}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </fieldset>
+                ))}
+              </div>
+              <div style={{ marginTop: 18 }}>
+                <button className="btn" onClick={() => persist(true)}>
+                  Submit assessment
+                </button>
+              </div>
             </>
           )}
         </>
@@ -311,13 +347,15 @@ export default function DatabaseAssessments() {
               : (a.start_at && new Date() < new Date(a.start_at)) ||
                 (a.end_at && new Date() >= new Date(a.end_at));
             return (
-              <article key={a.id} className="workflow-card">
-                <h2>{a.title}</h2>
-                <p>{a.description}</p>
-                <p>
+              <article key={a.id} className="workflow-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <h2 style={{ margin: 0 }}>{a.title}</h2>
+                {a.description && (
+                  <p style={{ margin: 0, whiteSpace: 'pre-line', lineHeight: 1.6 }}>{a.description}</p>
+                )}
+                <p style={{ margin: 0, fontWeight: 600 }}>
                   {a.batches?.name || 'Course assessment'} · {a.duration_minutes} minutes
                 </p>
-                <p>
+                <p style={{ margin: 0, fontSize: 13, opacity: 0.85 }}>
                   Available:{' '}
                   {a.start_at
                     ? new Date(a.start_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
@@ -337,6 +375,7 @@ export default function DatabaseAssessments() {
                 {role === 'Student' ? (
                   <>
                     <button
+                      className="btn"
                       disabled={busy || ((!latest || retry) && outside)}
                       onClick={async () => {
                         setBusy(true);
