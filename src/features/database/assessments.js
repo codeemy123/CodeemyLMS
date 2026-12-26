@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { AssessmentAccessRequest } from './assessment-access';
+import ContentProtectionGuard from '@/components/ui/content-protection-guard';
 export default function DatabaseAssessments() {
   const { role } = useWorkspace();
   const [list, setList] = useState([]),
@@ -156,7 +157,8 @@ export default function DatabaseAssessments() {
     };
   }, [session?.attempt.id, session?.attempt.status]);
   return (
-    <section className="card workflow-card">
+    <ContentProtectionGuard enabled={role === 'Student' || role === 'Mentor'}>
+      <section className="card workflow-card">
       <p role="status">{message}</p>
       {evaluation && (
         <form
@@ -421,6 +423,7 @@ export default function DatabaseAssessments() {
           {!list.length && <p>No assigned assessments yet.</p>}
         </>
       )}
-    </section>
+      </section>
+    </ContentProtectionGuard>
   );
 }

@@ -353,3 +353,53 @@ html[data-workspace-theme='dark'] {
   color: #edf0fb;
   border-color: #4b5570;
 }
+
+.protected-content-scope {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.protected-content-scope :is(input, textarea) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.protected-content-body.is-blurred {
+  filter: blur(18px);
+  pointer-events: none;
+  transition: filter 0.12s ease;
+}
+.protected-content-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(6px);
+  padding: 20px;
+}
+.protected-content-shield-box {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  padding: 24px 28px;
+  max-width: 380px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+.protected-content-shield-box span {
+  font-size: 13px;
+  color: #475569;
+}
+@media print {
+  .protected-content-scope {
+    display: none !important;
+  }
+}

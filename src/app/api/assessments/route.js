@@ -89,7 +89,21 @@ export const POST = authenticated(async (request, _context, actor, db) => {
   }
 
   const normalizedQuestions = body.questions.map((q, idx) => {
-    const questionType = choice(q.questionType, ['SINGLE_CHOICE', 'MULTI_CHOICE', 'SHORT_ANSWER', 'LONG_ANSWER']);
+    const rawType = choice(q.questionType, [
+      'MCQ',
+      'MULTIPLE_SELECT',
+      'TRUE_FALSE',
+      'SHORT_ANSWER',
+      'LONG_ANSWER',
+      'SINGLE_CHOICE',
+      'MULTI_CHOICE',
+    ]);
+    const questionType =
+      rawType === 'SINGLE_CHOICE'
+        ? 'MCQ'
+        : rawType === 'MULTI_CHOICE'
+          ? 'MULTIPLE_SELECT'
+          : rawType;
     const questionText = text(q.questionText, 2000);
     const marks = Number(q.marks);
     if (!Number.isFinite(marks) || marks <= 0 || marks > 1000) {
@@ -97,7 +111,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     }
 
     let options = [];
-    if (questionType === 'SINGLE_CHOICE' || questionType === 'MULTI_CHOICE') {
+    if (questionType === 'MCQ' || questionType === 'MULTIPLE_SELECT' || questionType === 'TRUE_FALSE') {
       if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 10) {
         throw new ApiError(400, `Question ${idx + 1}: provide 2 to 10 options.`);
       }
@@ -110,7 +124,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
       if (correctCount === 0) {
         throw new ApiError(400, `Question ${idx + 1}: select at least one correct option.`);
       }
-      if (questionType === 'SINGLE_CHOICE' && correctCount > 1) {
+      if ((questionType === 'MCQ' || questionType === 'TRUE_FALSE') && correctCount > 1) {
         throw new ApiError(400, `Question ${idx + 1}: single-choice allows only one correct option.`);
       }
     }
@@ -182,7 +196,7 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     }
 
     return created;
-  });
+  }, { timeout: 30000 });
 
   return { assessment };
 });

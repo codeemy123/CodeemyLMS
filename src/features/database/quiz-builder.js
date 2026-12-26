@@ -4,11 +4,12 @@ import { Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { api } from './api';
 import DatabaseAssessments from './assessments';
+import ContentProtectionGuard from '@/components/ui/content-protection-guard';
 
 function makeMcqQuestion() {
   return {
     id: crypto.randomUUID(),
-    questionType: 'SINGLE_CHOICE',
+    questionType: 'MCQ',
     questionText: '',
     marks: 1,
     options: [
@@ -143,7 +144,8 @@ export default function QuizBuilder() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <ContentProtectionGuard enabled={role === 'Mentor'}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {isCreator && (
         <section className="card" style={{ padding: 24 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -317,9 +319,9 @@ export default function QuizBuilder() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {questions.map((q, idx) => {
-                  const isMcq = q.questionType === 'SINGLE_CHOICE' || q.questionType === 'MULTI_CHOICE';
+                  const isMcq = q.questionType === 'MCQ' || q.questionType === 'MULTIPLE_SELECT';
                   const typeLabel =
-                    q.questionType === 'SINGLE_CHOICE'
+                    q.questionType === 'MCQ'
                       ? 'Multiple Choice (Auto-Graded)'
                       : q.questionType === 'SHORT_ANSWER'
                         ? 'Short Answer (2-Mark)'
@@ -481,6 +483,7 @@ export default function QuizBuilder() {
 
       {/* Existing Assessments / Quizzes List, Attempt & Evaluation */}
       <DatabaseAssessments key={refreshKey} />
-    </div>
+      </div>
+    </ContentProtectionGuard>
   );
 }

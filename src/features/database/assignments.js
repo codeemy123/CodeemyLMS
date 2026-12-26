@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { api } from './api';
 import { uploadFile } from '@/lib/uploads';
+import ContentProtectionGuard from '@/components/ui/content-protection-guard';
 export default function DatabaseAssignments({ label = 'Assignment' }) {
   const { role } = useWorkspace();
   const isCreator = role === 'Admin' || role === 'Mentor';
@@ -37,7 +38,7 @@ export default function DatabaseAssignments({ label = 'Assignment' }) {
     ? batches.filter((b) => b.course_id === selectedCourseId)
     : batches;
   return (
-    <>
+    <ContentProtectionGuard enabled={role === 'Student' || role === 'Mentor'}>
       <p role="status">{message}</p>
       {isCreator && (
         <section className="card" style={{ padding: 24 }}>
@@ -221,6 +222,6 @@ export default function DatabaseAssignments({ label = 'Assignment' }) {
         </section>
       ))}
       {!rows.length && !message && <p>No {pluralLabel} yet.</p>}
-    </>
+    </ContentProtectionGuard>
   );
 }
