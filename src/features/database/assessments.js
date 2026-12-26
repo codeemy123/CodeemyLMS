@@ -19,6 +19,7 @@ export default function DatabaseAssessments() {
   const [reopenRequests, setReopenRequests] = useState([]);
   const [locking, setLocking] = useState(false);
   const lockReason = useRef(null);
+  const fullscreenActiveRef = useRef(false);
   current.current = session;
   answerRef.current = answers;
   async function refresh() {
@@ -76,7 +77,10 @@ export default function DatabaseAssessments() {
         lockReason.current = null;
         setLocking(false);
         setMessage('Assessment submitted.');
-        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+        fullscreenActiveRef.current = false;
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen().catch(() => {});
+        }
         await refresh();
       }
       return result;
@@ -106,7 +110,9 @@ export default function DatabaseAssessments() {
       if (document.hidden) persist(true, 'hidden');
     };
     const fullscreen = () => {
-      if (!document.fullscreenElement) persist(true, 'fullscreen');
+      if (fullscreenActiveRef.current && !document.fullscreenElement && !document.webkitFullscreenElement) {
+        persist(true, 'fullscreen');
+      }
     };
     const before = (e) => {
       e.preventDefault();
@@ -335,8 +341,20 @@ export default function DatabaseAssessments() {
                       onClick={async () => {
                         setBusy(true);
                         try {
-                          if ((!latest || retry) && !document.fullscreenElement)
-                            await document.documentElement.requestFullscreen();
+                          const el = document.documentElement;
+                          const reqFs = el.requestFullscreen || el.webkitRequestFullscreen;
+                          if ((!latest || retry) && !document.fullscreenElement && typeof reqFs === 'function') {
+                            try {
+                              await reqFs.call(el);
+                              fullscreenActiveRef.current = Boolean(
+                                document.fullscreenElement || document.webkitFullscreenElement,
+                              );
+                            } catch {
+                              fullscreenActiveRef.current = false;
+                            }
+                          } else {
+                            fullscreenActiveRef.current = Boolean(document.fullscreenElement);
+                          }
                           const data = await api('/api/assessments/' + a.id + '/attempt', {
                             method: 'POST',
                             body: JSON.stringify({ reopen: Boolean(retry) }),
