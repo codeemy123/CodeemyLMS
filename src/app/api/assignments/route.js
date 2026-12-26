@@ -53,13 +53,30 @@ export const GET = authenticated(async (_request, _context, actor, db) => {
   return { assignments };
 });
 export const POST = authenticated(async (request, _context, actor, db) => {
-  roleAllowed(actor, ['ADMIN']);
+  roleAllowed(actor, ['ADMIN', 'MENTOR']);
   const body = await jsonBody(request);
   const courseId = uuid(body.courseId);
   await requireCourse(db, actor, courseId);
   const batchId = body.batchId ? uuid(body.batchId) : null;
-  if (batchId && !(await db.batches.findFirst({ where: { id: batchId, course_id: courseId } })))
+  if (
+    batchId &&
+    !(await db.batches.findFirst({
+      where: {
+        id: batchId,
+        course_id: courseId,
+        ...(actor.role === 'MENTOR' ? { mentor_id: actor.id } : {}),
+      },
+    }))
+  ) {
     throw new ApiError(400, 'Batch must belong to this course.');
+  }
+  if (!batchId && actor.role === 'MENTOR') {
+    const mentorBatch = await db.batches.findFirst({
+      where: { course_id: courseId, mentor_id: actor.id },
+      select: { id: true },
+    });
+    if (!mentorBatch) throw new ApiError(403, 'You can only create assignments for your assigned courses.');
+  }
   const due = body.dueDate ? new Date(body.dueDate) : null;
   if (due && !Number.isFinite(due.getTime())) throw new ApiError(400, 'Invalid due date.');
   return {

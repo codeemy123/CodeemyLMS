@@ -7,11 +7,13 @@ import { api } from './api';
 import { uploadFile } from '@/lib/uploads';
 export default function DatabaseAssignments({ label = 'Assignment' }) {
   const { role } = useWorkspace();
+  const isCreator = role === 'Admin' || role === 'Mentor';
   const lowerLabel = label.toLowerCase();
   const pluralLabel = label === 'Quiz' ? 'quizzes' : label === 'Task' ? 'tasks' : 'assignments';
   const [rows, setRows] = useState([]),
     [courses, setCourses] = useState([]),
     [batches, setBatches] = useState([]),
+    [selectedCourseId, setSelectedCourseId] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
   async function refresh() {
@@ -23,18 +25,21 @@ export default function DatabaseAssignments({ label = 'Assignment' }) {
   }
   useEffect(() => {
     refresh();
-    if (role === 'Admin')
+    if (isCreator)
       Promise.all([api('/api/courses'), api('/api/batches')])
         .then(([c, b]) => {
           setCourses(c.courses);
           setBatches(b.batches);
         })
         .catch((e) => setMessage(e.message));
-  }, [role]);
+  }, [isCreator]);
+  const courseBatches = selectedCourseId
+    ? batches.filter((b) => b.course_id === selectedCourseId)
+    : batches;
   return (
     <>
       <p role="status">{message}</p>
-      {role === 'Admin' && (
+      {isCreator && (
         <section className="card" style={{ padding: 24 }}>
           <h2>Create {lowerLabel}</h2>
           <form
@@ -48,6 +53,7 @@ export default function DatabaseAssignments({ label = 'Assignment' }) {
                 if (data.dueDate) data.dueDate = new Date(data.dueDate).toISOString();
                 await api('/api/assignments', { method: 'POST', body: JSON.stringify(data) });
                 form.reset();
+                setSelectedCourseId('');
                 await refresh();
                 setMessage(`${label} saved.`);
               } catch (e) {
@@ -67,7 +73,12 @@ export default function DatabaseAssignments({ label = 'Assignment' }) {
             </label>
             <label>
               Course
-              <select name="courseId" required>
+              <select
+                name="courseId"
+                required
+                value={selectedCourseId}
+                onChange={(e) => setSelectedCourseId(e.target.value)}
+              >
                 <option value="">Choose course</option>
                 {courses.map((c) => (
                   <option value={c.id} key={c.id}>
@@ -80,7 +91,7 @@ export default function DatabaseAssignments({ label = 'Assignment' }) {
               Batch
               <select name="batchId">
                 <option value="">All course students</option>
-                {batches.map((b) => (
+                {courseBatches.map((b) => (
                   <option value={b.id} key={b.id}>
                     {b.name}
                   </option>

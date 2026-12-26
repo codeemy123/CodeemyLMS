@@ -955,10 +955,14 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
           ) : page === 'Leaderboard' || page === 'Achievers' ? (
             <DatabaseLeaderboard />
           ) : page === 'Assessments' ? (
-            <>
-              {role === 'Admin' && children}
-              <DatabaseAssessments />
-            </>
+            role === 'Mentor' ? (
+              <QuizBuilder />
+            ) : (
+              <>
+                {role === 'Admin' && children}
+                <DatabaseAssessments />
+              </>
+            )
           ) : ['Learning Materials', 'Progress', 'Mentor'].includes(page) ||
             (role !== 'Admin' &&
               ['Projects', 'Announcements', 'Feedback', 'Performance'].includes(page)) ? (
