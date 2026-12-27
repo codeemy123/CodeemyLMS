@@ -100,7 +100,12 @@ export async function requireLeaveOrLmsAdmin(request, allowedRoles = MANAGER_ROL
       select: { id: true, full_name: true, email: true, emp_role: true, department: true, phone: true, status: true, team_leader_id: true },
     });
   }
-  if (emp) emp.team_name = emp.phone || 'None';
+  if (emp) {
+    emp.team_name = emp.phone || 'None';
+    if (!MANAGER_ROLES.includes(emp.emp_role)) {
+      emp.emp_role = 'ADMIN';
+    }
+  }
   return emp;
 }
 

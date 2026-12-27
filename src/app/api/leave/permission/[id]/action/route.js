@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export async function POST(request, context) {
   try {
     assertOrigin(request);
-    const actor = await requireLeaveOrLmsAdmin(request, ALL_VALID_LEAVE_ROLES);
+    let actor = await requireLeaveOrLmsAdmin(request, ALL_VALID_LEAVE_ROLES);
     const { id } = await context.params;
     if (!id) throw new ApiError(400, 'Missing ID.');
 
@@ -35,12 +35,38 @@ export async function POST(request, context) {
     });
     if (!record) throw new ApiError(404, 'Permission/OD request not found.');
 
+    if (!MANAGER_ROLES.includes(actor.emp_role)) {
+      const canActAsNonManager =
+        (record.status === 'PENDING_TL' &&
+          (TL_ROLES.includes(actor.emp_role) || HR_ROLES.includes(actor.emp_role)) &&
+          canTLReviewEmployee(actor, record.employee)) ||
+        (record.status === 'PENDING_HR' &&
+          HR_ROLES.includes(actor.emp_role) &&
+          canHRReviewEmployee(actor, record.employee));
+      if (!canActAsNonManager) {
+        try {
+          actor = await requireLeaveOrLmsAdmin(request, MANAGER_ROLES);
+        } catch {
+          // Keep original actor to return the standard 403 below
+        }
+      }
+    }
+
     const isTL = TL_ROLES.includes(actor.emp_role);
     const isHR = HR_ROLES.includes(actor.emp_role);
     const isManager = MANAGER_ROLES.includes(actor.emp_role);
 
     let updateData;
-    if (record.status === 'PENDING_TL' && (isTL || isHR || isManager)) {
+    if (isManager && ['PENDING_TL', 'PENDING_HR', 'PENDING_ADMIN'].includes(record.status)) {
+      updateData = {
+        admin_action: action,
+        admin_note: note?.trim() || null,
+        admin_reviewed_at: new Date(),
+        admin_reviewed_by: actor.id,
+        status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+        updated_at: new Date(),
+      };
+    } else if (record.status === 'PENDING_TL' && (isTL || isHR)) {
       if (!canTLReviewEmployee(actor, record.employee)) {
         throw new ApiError(403, 'You are not authorized to review this employee’s request.');
       }
@@ -52,7 +78,7 @@ export async function POST(request, context) {
         status: action === 'APPROVE' ? 'PENDING_HR' : 'REJECTED',
         updated_at: new Date(),
       };
-    } else if (record.status === 'PENDING_HR' && (isHR || isManager)) {
+    } else if (record.status === 'PENDING_HR' && isHR) {
       if (!canHRReviewEmployee(actor, record.employee)) {
         throw new ApiError(403, 'You are not authorized to review this department’s request.');
       }
@@ -62,15 +88,6 @@ export async function POST(request, context) {
         hr_reviewed_at: new Date(),
         hr_reviewed_by: actor.id,
         status: action === 'APPROVE' ? 'PENDING_ADMIN' : 'REJECTED',
-        updated_at: new Date(),
-      };
-    } else if (record.status === 'PENDING_ADMIN' && isManager) {
-      updateData = {
-        admin_action: action,
-        admin_note: note?.trim() || null,
-        admin_reviewed_at: new Date(),
-        admin_reviewed_by: actor.id,
-        status: action === 'APPROVE' ? 'APPROVED' : 'REJECTED',
         updated_at: new Date(),
       };
     } else {
