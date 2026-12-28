@@ -285,11 +285,17 @@ export async function saveAdminRecord(db, actor, entity, id, body) {
         entity === 'assessments' &&
         id &&
         (await tx.assessment_attempts.count({ where: { assessment_id: id } }))
-      )
-        throw new ApiError(
-          409,
-          'Assessment attempts already exist. Preserve this assessment and create a new one.',
+      ) {
+        const lockedChanged = Object.keys(changes).some(
+          (k) => !['start_at', 'end_at', 'duration_minutes', 'status', 'title', 'description'].includes(k),
         );
+        if (lockedChanged) {
+          throw new ApiError(
+            409,
+            'Assessment attempts already exist. Only schedule dates, duration, or title can be updated.',
+          );
+        }
+      }
       if (
         entity === 'questions' &&
         (await tx.assessment_attempts.count({ where: { assessment_id: combined.assessment_id } }))

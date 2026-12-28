@@ -1,6 +1,7 @@
 import { authenticated } from '@/lib/server/auth';
 import { courseScope } from '@/lib/server/data-access';
 import { ApiError, choice, jsonBody, roleAllowed, text, uuid } from '@/lib/server/api';
+import { requireAssessment } from '@/lib/server/assessment-workflows';
 export const GET = authenticated(async (_request, _context, actor, db) => {
   const courses = await db.courses.findMany({ where: courseScope(actor), select: { id: true } });
   const assessments = await db.assessments.findMany({
@@ -27,7 +28,14 @@ export const GET = authenticated(async (_request, _context, actor, db) => {
             : actor.role === 'MENTOR'
               ? { users: { batch_members: { some: { batches: { mentor_id: actor.id } } } } }
               : {},
-        select: { id: true, student_id: true, score: true, status: true, submitted_at: true },
+        select: {
+          id: true,
+          student_id: true,
+          score: true,
+          status: true,
+          submitted_at: true,
+          ...(actor.role !== 'STUDENT' ? { users: { select: { full_name: true } } } : {}),
+        },
         orderBy: [{ started_at: 'desc' }, { created_at: 'desc' }],
         ...(actor.role === 'STUDENT' ? { take: 1 } : {}),
       },
@@ -198,5 +206,40 @@ export const POST = authenticated(async (request, _context, actor, db) => {
     return created;
   }, { timeout: 30000 });
 
+  return { assessment };
+});
+
+export const PATCH = authenticated(async (request, _context, actor, db) => {
+  roleAllowed(actor, ['ADMIN', 'MENTOR']);
+  const body = await jsonBody(request);
+  const id = uuid(body.id);
+  const existing = await requireAssessment(db, actor, id);
+
+  const startAt = body.startAt ? new Date(body.startAt) : existing.start_at;
+  const endAt = body.endAt === null || body.endAt === '' ? null : body.endAt ? new Date(body.endAt) : existing.end_at;
+  if (startAt && Number.isNaN(startAt.getTime())) throw new ApiError(400, 'Invalid start date.');
+  if (endAt && Number.isNaN(endAt.getTime())) throw new ApiError(400, 'Invalid deadline.');
+  if (startAt && endAt && endAt <= startAt) {
+    throw new ApiError(400, 'Deadline must be after the start time.');
+  }
+
+  let durationMinutes = existing.duration_minutes;
+  if (body.durationMinutes !== undefined && body.durationMinutes !== '') {
+    durationMinutes = Number(body.durationMinutes);
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 480) {
+      throw new ApiError(400, 'Duration must be between 5 and 480 minutes.');
+    }
+  }
+
+  const assessment = await db.assessments.update({
+    where: { id },
+    data: {
+      start_at: startAt,
+      end_at: endAt,
+      duration_minutes: durationMinutes,
+      updated_at: new Date(),
+    },
+    select: { id: true, start_at: true, end_at: true, duration_minutes: true },
+  });
   return { assessment };
 });

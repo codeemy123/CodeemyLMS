@@ -18,6 +18,8 @@ export default function DatabaseAssessments() {
   const [evaluation, setEvaluation] = useState(null);
   const [reopenRequests, setReopenRequests] = useState([]);
   const [locking, setLocking] = useState(false);
+  const [editingScheduleId, setEditingScheduleId] = useState(null);
+  const [scheduleEndAt, setScheduleEndAt] = useState('');
   const lockReason = useRef(null);
   const fullscreenActiveRef = useRef(false);
   current.current = session;
@@ -450,14 +452,79 @@ export default function DatabaseAssessments() {
                     )}
                   </>
                 ) : (
-                  <div>
-                    <p>{a.assessment_attempts.length} attempts</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div>
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        onClick={() => {
+                          if (editingScheduleId === a.id) {
+                            setEditingScheduleId(null);
+                          } else {
+                            setEditingScheduleId(a.id);
+                            if (a.end_at) {
+                              const d = new Date(a.end_at);
+                              const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+                                .toISOString()
+                                .slice(0, 16);
+                              setScheduleEndAt(local);
+                            } else {
+                              setScheduleEndAt('');
+                            }
+                          }
+                        }}
+                      >
+                        {editingScheduleId === a.id ? 'Close schedule' : 'Extend date & time'}
+                      </button>
+                    </div>
+                    {editingScheduleId === a.id && (
+                      <form
+                        className="auth-form"
+                        style={{ padding: 12, border: '1px solid #cbd5e1', borderRadius: 10 }}
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          setBusy(true);
+                          try {
+                            await api('/api/assessments', {
+                              method: 'PATCH',
+                              body: JSON.stringify({
+                                id: a.id,
+                                endAt: scheduleEndAt ? new Date(scheduleEndAt).toISOString() : null,
+                              }),
+                            });
+                            setEditingScheduleId(null);
+                            setMessage('Assessment deadline updated.');
+                            await refresh();
+                          } catch (err) {
+                            setMessage(err.message);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        <label>
+                          New Deadline (Date &amp; Time)
+                          <input
+                            type="datetime-local"
+                            value={scheduleEndAt}
+                            onChange={(e) => setScheduleEndAt(e.target.value)}
+                          />
+                        </label>
+                        <button className="btn" disabled={busy}>
+                          Save deadline
+                        </button>
+                      </form>
+                    )}
+                    <p style={{ margin: 0 }}>{a.assessment_attempts.length} attempts</p>
                     {a.assessment_attempts
                       .filter((t) => t.status !== 'IN_PROGRESS')
                       .map((t) => (
-                        <p key={t.id}>
-                          Score: {t.score ?? 'Pending'} ? {t.status}{' '}
+                        <p key={t.id} style={{ margin: 0 }}>
+                          {t.users?.full_name ? <strong>{t.users.full_name} · </strong> : null}
+                          Score: {t.score ?? 'Pending'} · {t.status}{' '}
                           <button
+                            type="button"
+                            className="btn secondary"
                             onClick={async () => {
                               try {
                                 setEvaluation(
