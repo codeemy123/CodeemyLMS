@@ -286,9 +286,21 @@ export async function saveAdminRecord(db, actor, entity, id, body) {
         id &&
         (await tx.assessment_attempts.count({ where: { assessment_id: id } }))
       ) {
-        const lockedChanged = Object.keys(changes).some(
-          (k) => !['start_at', 'end_at', 'duration_minutes', 'status', 'title', 'description'].includes(k),
-        );
+        const editableWithAttempts = new Set([
+          'start_at',
+          'end_at',
+          'duration_minutes',
+          'status',
+          'title',
+          'description',
+        ]);
+        const lockedChanged = Object.keys(changes).some((k) => {
+          if (editableWithAttempts.has(k)) return false;
+          if (k === 'total_marks' || k === 'passing_marks') {
+            return Number(changes[k]) !== Number(existing[k]);
+          }
+          return (changes[k] ?? null) !== (existing[k] ?? null);
+        });
         if (lockedChanged) {
           throw new ApiError(
             409,
