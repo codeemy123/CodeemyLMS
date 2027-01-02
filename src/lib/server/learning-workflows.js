@@ -39,13 +39,23 @@ export async function workflowRead(db, actor, kind) {
     `;
     return { records };
   }
-  if (kind === 'materials')
+  if (kind === 'materials') {
+    const courseList =
+      actor.role === 'STUDENT'
+        ? []
+        : await db.courses.findMany({
+            where: courseScope(actor),
+            select: { id: true, title: true },
+            orderBy: { title: 'asc' },
+          });
     return {
+      courses: courseList,
       records: await db.resources.findMany({
         where: { ...scoped, NOT: { resource_type: 'CAREER' } },
         orderBy: { created_at: 'desc' },
       }),
     };
+  }
   if (kind === 'projects') {
     const records = await db.projects.findMany({
       where: scoped,
@@ -130,6 +140,32 @@ export async function workflowRead(db, actor, kind) {
             })
           : [],
     };
+  }
+  if (kind === 'materials') {
+    roleAllowed(actor, ['ADMIN', 'MENTOR']);
+    const courseId = uuid(body.courseId);
+    await requireCourse(db, actor, courseId);
+    const resourceType = ['DOCUMENT', 'VIDEO', 'LINK'].includes(body.resourceType)
+      ? body.resourceType
+      : 'DOCUMENT';
+    const fileUrl = text(body.fileUrl, 2000);
+    if (
+      !fileUrl.startsWith('/api/storage/object?') &&
+      !/^https?:\/\//i.test(fileUrl)
+    ) {
+      throw new ApiError(400, 'Upload a file or enter a valid http(s) URL.');
+    }
+    const resource = await db.resources.create({
+      data: {
+        course_id: courseId,
+        title: text(body.title, 255),
+        description: text(body.description || '', 5000, false),
+        file_url: fileUrl,
+        resource_type: resourceType,
+        uploaded_by: actor.id,
+      },
+    });
+    return { resource };
   }
   throw new ApiError(404, 'Workflow not found.');
 }
@@ -298,6 +334,32 @@ export async function workflowWrite(db, actor, kind, body) {
       event: 'created',
     });
     return { query };
+  }
+  if (kind === 'materials') {
+    roleAllowed(actor, ['ADMIN', 'MENTOR']);
+    const courseId = uuid(body.courseId);
+    await requireCourse(db, actor, courseId);
+    const resourceType = ['DOCUMENT', 'VIDEO', 'LINK'].includes(body.resourceType)
+      ? body.resourceType
+      : 'DOCUMENT';
+    const fileUrl = text(body.fileUrl, 2000);
+    if (
+      !fileUrl.startsWith('/api/storage/object?') &&
+      !/^https?:\/\//i.test(fileUrl)
+    ) {
+      throw new ApiError(400, 'Upload a file or enter a valid http(s) URL.');
+    }
+    const resource = await db.resources.create({
+      data: {
+        course_id: courseId,
+        title: text(body.title, 255),
+        description: text(body.description || '', 5000, false),
+        file_url: fileUrl,
+        resource_type: resourceType,
+        uploaded_by: actor.id,
+      },
+    });
+    return { resource };
   }
   throw new ApiError(404, 'Workflow not found.');
 }

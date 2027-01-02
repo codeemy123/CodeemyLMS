@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Eye } from 'lucide-react';
 import { api } from './api';
+import { uploadFile } from '@/lib/uploads';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import AnnouncementPoster from '@/components/ui/announcement-poster';
 import MaterialPreviewModal from '@/components/ui/material-preview-modal';
@@ -10,6 +11,9 @@ export default function DatabaseWorkflows({ kind, title, description }) {
   const { role } = useWorkspace();
   const [lessonId, setLessonId] = useState('');
   const [activeMaterial, setActiveMaterial] = useState(null);
+  const [materialCourseId, setMaterialCourseId] = useState('');
+  const [materialFileUrl, setMaterialFileUrl] = useState('');
+  const [materialFileName, setMaterialFileName] = useState('');
   const [data, setData] = useState({ records: [] }),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
@@ -57,6 +61,102 @@ export default function DatabaseWorkflows({ kind, title, description }) {
         </section>
       )}
       {message && <p role="status">{message}</p>}
+      {kind === 'materials' && (role === 'Mentor' || role === 'Admin') && (
+        <section className="card workflow-card" style={{ marginBottom: 18 }}>
+          <h2>Add Study Material</h2>
+          <form
+            className="auth-form"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              await send({
+                title: f.get('title'),
+                courseId: materialCourseId,
+                resourceType: f.get('resourceType'),
+                fileUrl: materialFileUrl || f.get('fileUrl'),
+                description: f.get('description'),
+              });
+              e.currentTarget.reset();
+              setMaterialCourseId('');
+              setMaterialFileUrl('');
+              setMaterialFileName('');
+            }}
+          >
+            <label>
+              Title
+              <input name="title" required maxLength={255} />
+            </label>
+            <label>
+              Course
+              <select
+                name="courseId"
+                required
+                value={materialCourseId}
+                onChange={(e) => setMaterialCourseId(e.target.value)}
+              >
+                <option value="">Choose course</option>
+                {(data.courses || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Type
+              <select name="resourceType" defaultValue="DOCUMENT">
+                <option value="DOCUMENT">Document (PDF / Notes)</option>
+                <option value="VIDEO">Video</option>
+                <option value="LINK">External Link</option>
+              </select>
+            </label>
+            <label>
+              Upload file
+              <input
+                type="file"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  if (!materialCourseId) {
+                    setMessage('Choose a course before uploading a file.');
+                    e.target.value = '';
+                    return;
+                  }
+                  setBusy(true);
+                  setMessage('');
+                  try {
+                    const saved = await uploadFile(file, { courseId: materialCourseId });
+                    setMaterialFileUrl(saved.data);
+                    setMaterialFileName(file.name);
+                    setMessage('File uploaded. Click Save Study Material to publish.');
+                  } catch (err) {
+                    setMessage(err.message);
+                  } finally {
+                    setBusy(false);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              {materialFileName && <small>Uploaded: {materialFileName}</small>}
+            </label>
+            <label>
+              Or File / Link URL
+              <input
+                name="fileUrl"
+                placeholder="https://... (auto-filled when you upload a file)"
+                value={materialFileUrl}
+                onChange={(e) => setMaterialFileUrl(e.target.value)}
+                required
+              />
+            </label>
+            <label>
+              Description
+              <textarea name="description" rows={2} maxLength={5000} />
+            </label>
+            <button disabled={busy}>Save Study Material</button>
+          </form>
+        </section>
+      )}
       {kind === 'queries' && role === 'Student' && (
         <section className="card workflow-card">
           <h2>{title || 'Ask your mentor'}</h2>

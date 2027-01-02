@@ -23,6 +23,7 @@ export const roleRoutes = {
     students: 'Students',
     courses: 'Courses',
     classes: 'Classes',
+    materials: 'Study Materials',
     attendance: 'Attendance',
     assignments: 'Assignments',
     assessments: 'Assessments',

@@ -150,35 +150,107 @@ export const PATCH = authenticated(async (request, _context, actor, db) => {
     return { mapped: true, batch: updated };
   }
 
+  if (body.action === 'remove') {
+    if (body.unassignMentor || body.mentorId) {
+      const updated = await db.batches.update({
+        where: { id: batchId },
+        data: { mentor_id: null, updated_at: new Date() },
+        select: { id: true, name: true, mentor_id: true },
+      });
+      return { removed: true, batch: updated };
+    }
+    if (body.studentId) {
+      const studentId = uuid(body.studentId);
+      await db.$transaction(async (tx) => {
+        await tx.batch_members.deleteMany({
+          where: { batch_id: batchId, student_id: studentId },
+        });
+        if (batch.course_id) {
+          const remainingInCourse = await tx.batch_members.count({
+            where: {
+              student_id: studentId,
+              batches: { course_id: batch.course_id },
+            },
+          });
+          if (remainingInCourse === 0) {
+            await tx.enrollments.deleteMany({
+              where: { student_id: studentId, course_id: batch.course_id },
+            });
+          }
+        }
+      });
+      return { removed: true, batchId, studentId };
+    }
+    throw new ApiError(400, 'Specify studentId or unassignMentor to remove.');
+  }
+
+  const replaceExisting = body.replaceExisting === true;
+
   if (body.mentorId) {
     const mentorId = uuid(body.mentorId);
     const mentor = await db.users.findFirst({ where: { id: mentorId, role: 'MENTOR' } });
     if (!mentor) throw new ApiError(400, 'Select a valid teacher.');
-    const updated = await db.batches.update({
-      where: { id: batchId },
-      data: { mentor_id: mentorId, updated_at: new Date() },
-      select: { id: true, name: true, mentor_id: true },
+    const updated = await db.$transaction(async (tx) => {
+      if (replaceExisting) {
+        await tx.batches.updateMany({
+          where: { mentor_id: mentorId, id: { not: batchId } },
+          data: { mentor_id: null, updated_at: new Date() },
+        });
+      }
+      return tx.batches.update({
+        where: { id: batchId },
+        data: { mentor_id: mentorId, updated_at: new Date() },
+        select: { id: true, name: true, mentor_id: true },
+      });
     });
-    return { mapped: true, batch: updated };
+    return { mapped: true, replaced: replaceExisting, batch: updated };
   }
 
   if (body.studentId) {
     const studentId = uuid(body.studentId);
     const student = await db.users.findFirst({ where: { id: studentId, role: 'STUDENT' } });
     if (!student) throw new ApiError(400, 'Select a valid student.');
-    await db.batch_members.upsert({
-      where: { batch_id_student_id: { batch_id: batchId, student_id: studentId } },
-      create: { batch_id: batchId, student_id: studentId },
-      update: {},
-    });
-    if (batch.course_id) {
-      await db.enrollments.upsert({
-        where: { student_id_course_id: { student_id: studentId, course_id: batch.course_id } },
-        create: { student_id: studentId, course_id: batch.course_id, status: 'ACTIVE' },
-        update: { status: 'ACTIVE' },
+    await db.$transaction(async (tx) => {
+      if (replaceExisting) {
+        const previousMemberships = await tx.batch_members.findMany({
+          where: { student_id: studentId, batch_id: { not: batchId } },
+          select: {
+            batch_id: true,
+            batches: { select: { course_id: true } },
+          },
+        });
+        if (previousMemberships.length > 0) {
+          await tx.batch_members.deleteMany({
+            where: { student_id: studentId, batch_id: { not: batchId } },
+          });
+          const oldCourseIds = Array.from(
+            new Set(
+              previousMemberships
+                .map((m) => m.batches?.course_id)
+                .filter((cid) => cid && cid !== batch.course_id),
+            ),
+          );
+          if (oldCourseIds.length > 0) {
+            await tx.enrollments.deleteMany({
+              where: { student_id: studentId, course_id: { in: oldCourseIds } },
+            });
+          }
+        }
+      }
+      await tx.batch_members.upsert({
+        where: { batch_id_student_id: { batch_id: batchId, student_id: studentId } },
+        create: { batch_id: batchId, student_id: studentId },
+        update: {},
       });
-    }
-    return { mapped: true, batchId, studentId };
+      if (batch.course_id) {
+        await tx.enrollments.upsert({
+          where: { student_id_course_id: { student_id: studentId, course_id: batch.course_id } },
+          create: { student_id: studentId, course_id: batch.course_id, status: 'ACTIVE' },
+          update: { status: 'ACTIVE' },
+        });
+      }
+    });
+    return { mapped: true, replaced: replaceExisting, batchId, studentId };
   }
 
   throw new ApiError(400, 'Specify mentorId or studentId to map.');

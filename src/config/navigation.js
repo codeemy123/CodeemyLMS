@@ -58,6 +58,7 @@ export const navigation = {
     ['Students', Users],
     ['Courses', BookOpen],
     ['Classes', CalendarDays],
+    ['Study Materials', FileText],
     ['Attendance', Check],
     ['Assignments', ClipboardList],
     ['Assessments', ListChecks],

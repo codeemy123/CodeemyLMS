@@ -963,13 +963,14 @@ export default function WorkspaceLayout({ children, initialActor = null }) {
                 <DatabaseAssessments />
               </>
             )
-          ) : ['Learning Materials', 'Progress', 'Mentor'].includes(page) ||
+          ) : ['Learning Materials', 'Study Materials', 'Progress', 'Mentor'].includes(page) ||
             (role !== 'Admin' &&
               ['Projects', 'Announcements', 'Feedback', 'Performance'].includes(page)) ? (
             <DatabaseWorkflows
               kind={
                 {
                   'Learning Materials': 'materials',
+                  'Study Materials': 'materials',
                   Progress: 'progress',
                   Mentor: 'queries',
                   Projects: 'projects',

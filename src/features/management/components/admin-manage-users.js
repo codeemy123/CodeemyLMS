@@ -56,6 +56,7 @@ export default function AdminManageUsers() {
   });
   const [mappingUser, setMappingUser] = useState(null);
   const [selectedBatchId, setSelectedBatchId] = useState('');
+  const [replaceExistingBatch, setReplaceExistingBatch] = useState(false);
   const [saving, setSaving] = useState(false);
 
   async function loadUsers() {
@@ -242,6 +243,39 @@ export default function AdminManageUsers() {
     }
   }
 
+  const mappingUserCurrentBatches = useMemo(() => {
+    if (!mappingUser) return [];
+    if (mappingUser.role === 'MENTOR') {
+      return batches.filter((b) => b.mentor_id === mappingUser.id);
+    }
+    return batches.filter((b) =>
+      (b.batch_members || []).some((m) => m.student_id === mappingUser.id),
+    );
+  }, [batches, mappingUser]);
+
+  async function removeBatchMapping(batch) {
+    if (!mappingUser || !batch) return;
+    setSaving(true);
+    setMessage('');
+    setStatusNote('');
+    try {
+      const payload =
+        mappingUser.role === 'MENTOR'
+          ? { action: 'remove', batchId: batch.id, unassignMentor: true }
+          : { action: 'remove', batchId: batch.id, studentId: mappingUser.id };
+      await api('/api/batches', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      });
+      setStatusNote(`Removed ${mappingUser.full_name} from ${batch.name}.`);
+      await loadUsers();
+    } catch (err) {
+      setMessage(err.message || 'Could not remove batch mapping.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveBatchMapping(e) {
     e.preventDefault();
     if (!mappingUser || !selectedBatchId) return;
@@ -251,8 +285,16 @@ export default function AdminManageUsers() {
     try {
       const payload =
         mappingUser.role === 'MENTOR'
-          ? { batchId: selectedBatchId, mentorId: mappingUser.id }
-          : { batchId: selectedBatchId, studentId: mappingUser.id };
+          ? {
+              batchId: selectedBatchId,
+              mentorId: mappingUser.id,
+              replaceExisting: replaceExistingBatch,
+            }
+          : {
+              batchId: selectedBatchId,
+              studentId: mappingUser.id,
+              replaceExisting: replaceExistingBatch,
+            };
       await api('/api/batches', {
         method: 'PATCH',
         body: JSON.stringify(payload),
@@ -260,7 +302,12 @@ export default function AdminManageUsers() {
       const mappedName = mappingUser.full_name;
       setMappingUser(null);
       setSelectedBatchId('');
-      setStatusNote(`${mappedName} mapped to batch successfully.`);
+      setReplaceExistingBatch(false);
+      setStatusNote(
+        replaceExistingBatch
+          ? `${mappedName} switched to selected batch only.`
+          : `${mappedName} mapped to batch successfully.`,
+      );
       await loadUsers();
     } catch (err) {
       setMessage(err.message || 'Could not map user to batch.');
@@ -505,6 +552,50 @@ export default function AdminManageUsers() {
             <h3>
               Map {mappingUser.full_name} ({mappingUser.role === 'MENTOR' ? 'Teacher' : 'Student'}) to Batch
             </h3>
+            {mappingUserCurrentBatches.length > 0 && (
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '6px' }}>
+                  Current Mapped Batches:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {mappingUserCurrentBatches.map((b) => (
+                    <span
+                      key={b.id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        background: 'var(--bg-soft, #f1f5f9)',
+                        border: '1px solid var(--border, #cbd5e1)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span>
+                        {b.name} {b.courses?.title ? `(${b.courses.title})` : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeBatchMapping(b)}
+                        disabled={saving}
+                        title={`Remove ${b.name}`}
+                        style={{
+                          border: 'none',
+                          background: 'transparent',
+                          color: '#dc2626',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          padding: '0 2px',
+                        }}
+                      >
+                        ✕ Remove
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="users-edit-grid" style={{ gridTemplateColumns: '1fr' }}>
               <label>
                 Select Batch
@@ -521,13 +612,47 @@ export default function AdminManageUsers() {
                   ))}
                 </select>
               </label>
+              {mappingUserCurrentBatches.length > 0 && (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    flexDirection: 'row',
+                    cursor: 'pointer',
+                    marginTop: '4px',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={replaceExistingBatch}
+                    onChange={(e) => setReplaceExistingBatch(e.target.checked)}
+                    style={{ width: 'auto' }}
+                  />
+                  <span>
+                    Replace existing batch(es) — keep only this batch &amp; course
+                  </span>
+                </label>
+              )}
             </div>
             <div className="users-edit-actions">
-              <button type="button" className="btn secondary" onClick={() => setMappingUser(null)}>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => {
+                  setMappingUser(null);
+                  setSelectedBatchId('');
+                  setReplaceExistingBatch(false);
+                }}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn" disabled={saving}>
-                {saving ? 'Mapping…' : 'Map to Batch'}
+                {saving
+                  ? 'Saving…'
+                  : replaceExistingBatch
+                    ? 'Switch to Selected Batch'
+                    : 'Map to Batch'}
               </button>
             </div>
           </form>
